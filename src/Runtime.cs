@@ -15,6 +15,8 @@ internal sealed class RuntimeRelease {
 internal static class Runtime {
     internal const string NvidiaProfile="VIctory-NVIDIA";
     internal static readonly string[] Projects=Build.Releases.Select(r=>r.Project).ToArray();
+    internal const string Foxhound="Foxhound";
+    internal static bool HasSettingsPanel(string id){return id==AmdProfile || id==Foxhound;}
     internal const string AmdProfile="VIctory-AMD";
     internal const string NvidiaCurrent = "VIctory-NVIDIA-11.30.03";
     internal const string DexNom = "DexNom-RayTime";
@@ -26,6 +28,7 @@ internal static class Runtime {
         var release=Release(id);
         if(release==null)return id;
         if(IsNvidia(id))return "N 卡 · VIctory-NVIDIA "+release.Tag.TrimStart('v');
+        if(id==Foxhound)return "Foxhound "+release.Tag;
         if(id==DexNom)return "AMD · DexNom "+release.Tag;
         return "AMD · "+id+" "+release.Tag.TrimStart('v');
     }
@@ -121,9 +124,10 @@ internal static class Runtime {
         return parent!=null && String.Equals(Path.GetFileName(full.TrimEnd(Path.DirectorySeparatorChar)),"shvi",StringComparison.OrdinalIgnoreCase)
             && HasScriptHook(parent.FullName)?parent.FullName:null;
     }
-    internal static ProcessStartInfo Plan(string root,string id,string game,TrainerMode mod,Hardware hw,string home,string scriptHookHome=null,string amdDeployment=null){
+    internal static ProcessStartInfo Plan(string root,string id,string game,TrainerMode mod,Hardware hw,string home,string scriptHookHome=null,string deployment=null){
         if(!Modes(id).Contains(mod))throw new ArgumentException("此项目不支持所选菜单。");
-        if(id==AmdProfile)return AmdPanel.Plan(root,amdDeployment,game,mod,home);
+        if(id==Foxhound)return FoxhoundPanel.Plan(root,deployment,game,mod);
+        if(id==AmdProfile)return AmdPanel.Plan(root,deployment,game,mod,home);
         string runner = id==Xen ? "RAZDA4A_XEN.exe" : "victory.exe";
         if(IsNvidia(id) && mod!=TrainerMode.Off)runner="victory-trainer.exe";
         var engine=PathUnder(root,id+"/"+runner);
@@ -150,10 +154,15 @@ internal static class Runtime {
         }
         return p;
     }
-    internal static Process Start(string root,string id,string game,TrainerMode mod,Hardware hw,string logFile,Action<string> selectedSave,string scriptHookHome,string amdDeployment=null){
-        if(id==AmdProfile){
-            var panel=Plan(root,id,game,mod,hw,Home,scriptHookHome,amdDeployment);
-            AppendLog(logFile,"打开 VIctory-AMD 项目设置 · "+panel.WorkingDirectory);
+    internal static Process Start(string root,string id,string game,TrainerMode mod,Hardware hw,string logFile,Action<string> selectedSave,string scriptHookHome,string deployment=null){
+        if(HasSettingsPanel(id)){
+            if(id==Foxhound){
+                string ini=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"foxhound","launcher.ini");
+                game=FoxhoundPanel.ResolveGame(game,mod,ini);
+            }
+            var panel=Plan(root,id,game,mod,hw,Home,scriptHookHome,deployment);
+            if(id==Foxhound && mod==TrainerMode.VIper)PrepareViper(root,game);
+            AppendLog(logFile,"打开 "+id+" 项目设置 · "+panel.WorkingDirectory);
             return Process.Start(panel);
         }
         if(!File.Exists(game)||!Path.GetFileName(game).Equals("game_scarlett_master.exe",StringComparison.OrdinalIgnoreCase))throw new FileNotFoundException("请选择游戏目录中的 game_scarlett_master.exe。");

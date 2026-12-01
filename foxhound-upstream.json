@@ -1,0 +1,13 @@
+{
+  "repository": "https://github.com/readmet3xt-lab/foxhound",
+  "release": "v0.8.2",
+  "commit": "2602512ada19aed78b202820ac0a9179eeefcfef",
+  "archive_sha256": "cef02b7ced6347a59dde0e3088c14bb6e6255034d0451a3121804261908b72ee",
+  "source_sha256": "34c420d9b3e1404fcfea93f4bd456d430eb43b27ccc4f843df1cb7f512e276aa",
+  "files": {
+    "Foxhound.exe": "6a23b9607894b960bc9ab7b78b53486d757c4ec7838cd022e3c4156f9475f650",
+    "LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+    "README.txt": "02728f30575b2c74c057cc8523ab1761109dbf2ad927a94149e3dd35b0df6306",
+    "victory.exe": "d96e0f85b7f8e610ff97dcaae0420c09b279a246dea6a938db961ad253ca3a2e"
+  }
+}

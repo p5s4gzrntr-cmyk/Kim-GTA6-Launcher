@@ -129,6 +129,43 @@ internal static class LaunchLogTests {
         }
         Console.WriteLine("OK two ranked Radeon engines, independent saves, native presets and missing-log fallback");
     }
+    static void CheckFoxhound(string root,string fixture) {
+        const string id=Runtime.Foxhound;
+        string gameDir=Directory.CreateDirectory(Path.Combine(fixture,"new 游戏 & test")).FullName;
+        string game=Path.Combine(gameDir,GameLocation.FileName);
+        string modded=Path.ChangeExtension(game,".kim-zh.viper");
+        string ini=Path.Combine(gameDir,"launcher.ini");
+        File.WriteAllText(game,"fixture");
+        var card=new Hardware();
+        var off=Runtime.Plan(root,id,game,TrainerMode.Off,card,fixture);
+        var on=Runtime.Plan(root,id,game,TrainerMode.VIper,card,fixture);
+        Check(Runtime.HasSettingsPanel(id) && off.FileName==Path.Combine(root,id,"Foxhound.exe"),"Foxhound stock panel");
+        Check(!on.UseShellExecute && on.WorkingDirectory==Path.Combine(root,id) && on.Arguments=="--game "+Runtime.Quote(modded),"VIper panel path");
+        Check(off.Arguments=="--game "+Runtime.Quote(game),"Unmodified title path");
+        Check(off.EnvironmentVariables["VICTORY_CACHE_DIR"]==Environment.GetEnvironmentVariable("VICTORY_CACHE_DIR"),"Foxhound owns cache location");
+        Check(FoxhoundPanel.ResolveGame(gameDir,TrainerMode.VIper,ini)==game,"Choose original game folder");
+        Check(FoxhoundPanel.ResolveGame("",TrainerMode.Off,ini)=="","First-run settings without a game");
+        string stored="cache_dir=preserve\r\ngame_exe=old\r\ngame_exe="+modded.Replace("\\","\\\\")+"\r\n";
+        File.WriteAllText(ini,stored);
+        Check(FoxhoundPanel.ResolveGame("",TrainerMode.Off,ini)==game,"Switch back from saved VIper path");
+        Check(FoxhoundPanel.ResolveGame("",TrainerMode.VIper,ini)==game,"Reuse original sibling for VIper");
+        Check(File.ReadAllText(ini)==stored,"Resolving a title must not rewrite Foxhound's settings");
+        File.WriteAllText(ini,"game_exe="+game.Replace("\\","\\\\"));
+        Check(FoxhoundPanel.ResolveGame("",TrainerMode.Off,ini)=="","Let the standalone panel read its saved title");
+        Check(FoxhoundPanel.ResolveGame("",TrainerMode.VIper,ini)==game,"Use standalone original for VIper");
+        string local=Directory.CreateDirectory(Path.Combine(fixture,"local Foxhound")).FullName;
+        File.WriteAllText(Path.Combine(local,"Foxhound.exe"),"fixture");
+        Check(!FoxhoundPanel.IsDeployment(local),"Incomplete deployment rejected");
+        File.WriteAllText(Path.Combine(local,"victory.exe"),"fixture");
+        var panel=Runtime.Plan(null,id,"",TrainerMode.Off,card,fixture,null,local);
+        Check(panel.WorkingDirectory==local && panel.FileName==Path.Combine(local,"Foxhound.exe") && panel.Arguments=="","Existing install without unpack or forced options");
+        bool stale=false,unsupported=false;
+        File.WriteAllText(ini,stored);File.Delete(game);
+        try{FoxhoundPanel.ResolveGame("",TrainerMode.Off,ini);}catch(FileNotFoundException){stale=true;}
+        try{Runtime.Plan(root,id,"",TrainerMode.ScriptHook,card,fixture);}catch(ArgumentException){unsupported=true;}
+        Check(stale && unsupported,"Missing original or unsupported trainer must not launch");
+        Console.WriteLine("OK Foxhound bundled and local native panels, VIper selection and switching off");
+    }
     public static void Main(string[] args){
         string receipt=Environment.GetEnvironmentVariable("KIM_TEST_AMD_RECEIPT");
         if(receipt!=null && args.Length==4 && args[0]=="--amd-title"){
@@ -141,6 +178,7 @@ internal static class LaunchLogTests {
         string home=Path.Combine(fixture,"user"), temp=Path.Combine(fixture,"temp");
         CheckAmd(args[1],home,temp);
         CheckRankedRadeon(args[1],home);
+        CheckFoxhound(args[1],fixture);
         const string id="VIctory-NVIDIA";
         string primary=Path.Combine(home,"profiles",id,"logs");
         string alternate=Path.Combine(temp,"PortPilot","profiles",id,"logs");

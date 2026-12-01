@@ -1,6 +1,6 @@
 # Kim-GTA6启动器
 
-Windows x64 的社区启动器。一个 EXE 包含两个 NVIDIA 版本和三个 AMD 项目，按显卡推荐，自动查找游戏与剧情存档。
+Windows x64 的社区启动器。一个 EXE 包含两个 VIctory-NVIDIA 版本、三个 AMD 项目和 Foxhound，按显卡推荐，自动查找游戏与剧情存档。
 
 ## 下载和启动
 
@@ -15,11 +15,18 @@ Windows x64 的社区启动器。一个 EXE 包含两个 NVIDIA 版本和三个 
 | --- | --- | --- |
 | N 卡 · VIctory-NVIDIA 2026.11.30.03 | GeForce 默认，F1 调画质 | 中文 VIper、ScriptHook VI 或关闭 |
 | N 卡 · VIctory-NVIDIA 2026.11.28.03 | 手动选择，F1 调画质 | 中文 VIper、ScriptHook VI 或关闭 |
+| Foxhound v0.8.2 | 原版启动前设置，可沿用本地安装 | 中文 VIper 或关闭 |
 | AMD · DexNom RayTime 4ad86927 | AMD 默认，Series X，关闭光线追踪 | 中文 VIper 或关闭 |
 | AMD · RAZDA4A XEN Wave 15 | Series S，原生渲染，8 GB 显存使用低显存预设 | 中文 VIper 或关闭 |
 | AMD · VIctory-AMD 2026.11.30.8 | 原项目设置面板，可选本地安装 | 中文 VIper 或关闭 |
 
 两个 NVIDIA 版本共用原来的存档与缓存，分别记住修改器选择。三个 AMD 项目分别使用自己的存档工作目录、缓存和日志。跨项目启动时，Kim 根据完整存档和游戏内的保存时间选择进度，必要时复制到目标项目。在 AMD 项目中选择中文 VIper 后，所选发行包的原版运行器会打开游戏目录中的 VIper 副本，进游戏按 F4 打开菜单。ScriptHook VI 目前仅在两个 NVIDIA 版本中提供。VIctory-AMD 的预热由项目面板中的 **Compile shaders first** 控制。[AMD 作者发行页](https://github.com/eikkapine/victory-amd/releases/tag/v2026.11.30.8)
+
+### 使用 Foxhound
+
+在「运行项目」选 **Foxhound v0.8.2**，在修改器栏选 **中文 VIper** 或 **修改器关闭**。点 **打开项目设置**，再在 Foxhound 面板里点 **Play**。使用 VIper 时先选原始游戏 EXE，Kim 会准备中文菜单副本并把路径交给面板。切回「修改器关闭」后打开的是原始游戏。Kim 只传入选择的游戏文件，画质、帧生成和着色器准备都在原版面板中设置。
+
+已有 Foxhound 的玩家可点 **本地项目…**，选同时含有 `Foxhound.exe` 和 `victory.exe` 的目录。内置版和本地版都读取 Foxhound 自己的存档配置、缓存路径以及 `%LOCALAPPDATA%\foxhound\launcher.ini`。Foxhound 的 DLSS 需要在面板里选择 NVIDIA Streamline SDK 所在目录。[Foxhound 发行说明](https://github.com/readmet3xt-lab/foxhound/releases/tag/v0.8.2)
 
 ### 使用已部署的 VIctory-AMD
 

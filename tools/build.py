@@ -25,7 +25,8 @@ EXTRA_NVIDIA = NVIDIA.pop("additional_releases", {})
 NVIDIA_RELEASES = {**EXTRA_NVIDIA, "VIctory-NVIDIA": NVIDIA}
 AMD_PROJECT = "VIctory-AMD"
 AMD = json.loads((ROOT / "amd-upstream.json").read_text(encoding="utf-8"))
-RELEASES = {**NVIDIA_RELEASES, **RADEON, AMD_PROJECT: AMD}
+FOXHOUND = json.loads((ROOT / "foxhound-upstream.json").read_text(encoding="utf-8"))
+RELEASES = {**NVIDIA_RELEASES, "Foxhound": FOXHOUND, **RADEON, AMD_PROJECT: AMD}
 PROJECTS = tuple(RELEASES)
 SHARED_COMPONENTS = {"crt", "dxc", "licenses", "VIper", "sources"}
 MOD_SOURCES = {"VIper-0.2.8.zip", "VIper-PortPilot.zip"}
@@ -52,6 +53,15 @@ def verify_amd(folder):
         raise ValueError("AMD source differs from the pinned upstream commit")
 
 
+def verify_foxhound(folder):
+    runtime = folder / "Foxhound"
+    files = {p.relative_to(runtime).as_posix(): sha(p) for p in runtime.rglob("*") if p.is_file()}
+    if files != FOXHOUND["files"]:
+        raise ValueError("Foxhound files differ from the official Windows release")
+    if sha(folder / "sources/Foxhound-upstream.zip") != FOXHOUND["source_sha256"]:
+        raise ValueError("Foxhound source differs from its pinned commit")
+
+
 def pack(folder, output):
     if output == folder or folder in output.parents:
         raise ValueError("Choose an output outside the component directory")
@@ -65,9 +75,10 @@ def pack(folder, output):
     if extra_roots:
         raise ValueError(f"Unexpected project payload: {sorted(extra_roots)}")
     verify_amd(folder)
+    verify_foxhound(folder)
     if any("buns" in name.lower() for name in names):
         raise ValueError("The retired Buns package must not be distributed")
-    required_sources = MOD_SOURCES | {MANDY_SOURCE} | {project + "-upstream.zip" for project in [AMD_PROJECT, *RADEON]}
+    required_sources = MOD_SOURCES | {MANDY_SOURCE} | {project + "-upstream.zip" for project in [AMD_PROJECT, "Foxhound", *RADEON]}
     for project in NVIDIA_RELEASES:
         required_sources.update((project + ".zip", project + "-upstream.zip"))
     sources = {name[8:] for name in names if name.startswith("sources/") and name.endswith(".zip")}
@@ -122,7 +133,7 @@ def verify(exe, temp, csc, lock):
     subprocess.run([str(exe), "--verify", str(home), str(report)], check=True, timeout=300)
     plans = report.read_text(encoding="utf-8-sig").splitlines()[3:]
     modes = {project: ["Off", "ScriptHook", "VIper"] for project in NVIDIA_RELEASES}
-    for project in [AMD_PROJECT, *RADEON]:
+    for project in [AMD_PROJECT, "Foxhound", *RADEON]:
         modes[project] = ["Off", "VIper"]
     expected = {f"{project} mod={mode}" for project, supported in modes.items() for mode in supported}
     actual = {" ".join(line.split()[:2]) for line in plans}
@@ -139,7 +150,7 @@ def verify(exe, temp, csc, lock):
                              capture_output=True, check=True, timeout=45)
         if len(run.stdout + run.stderr) < 50:
             raise ValueError(project + " returned no help")
-        if project in RADEON:
+        if project in RADEON or project == "Foxhound":
             args = subprocess.run([str(engine), "run", "--help"], env=env, cwd=engine.parent,
                                   capture_output=True, check=True, timeout=45)
             if not all(arg in args.stdout + args.stderr for arg in (b"--execute", b"--console")):
@@ -153,6 +164,7 @@ def verify(exe, temp, csc, lock):
         if b"--profile" not in result.stdout or b"--experimental" not in result.stdout:
             raise ValueError("Unexpected Project Mandy preview launch interface")
     verify_amd(unpacked)
+    verify_foxhound(unpacked)
     amd_runner = unpacked / AMD_PROJECT / "victory.exe"
     for command, option in [("run", "--execute"), ("shaders", "--jobs"), ("warm", "--jobs")]:
         cli = subprocess.run([str(amd_runner), command, "--help"], env=env, cwd=amd_runner.parent,
@@ -193,7 +205,7 @@ def verify(exe, temp, csc, lock):
     log_test = temp / "LaunchLogTests.exe"
     subprocess.run([str(csc), "/nologo", "/platform:x64", "/codepage:65001", "/out:" + str(log_test),
                     "/r:System.IO.Compression.dll",
-                    *[str(ROOT / "src" / name) for name in ("Runtime.cs", "Hardware.cs", "AmdRuntime.cs", "AmdPanel.cs", "GameLocation.cs", "SaveLibrary.cs", "CrashReport.cs")],
+                    *[str(ROOT / "src" / name) for name in ("Runtime.cs", "Hardware.cs", "AmdRuntime.cs", "AmdPanel.cs", "FoxhoundPanel.cs", "GameLocation.cs", "SaveLibrary.cs", "CrashReport.cs")],
                     "/resource:" + str(temp / "kim-amd-panel.ps1") + ",kim-amd-panel.ps1",
                     str(temp / "Build.cs"), str(ROOT / "tests/LaunchLogTests.cs")], check=True)
     subprocess.run([str(log_test), str(temp), str(unpacked)], check=True, timeout=90)

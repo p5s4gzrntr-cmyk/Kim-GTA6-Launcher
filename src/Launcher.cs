@@ -11,14 +11,14 @@ using Microsoft.Win32;
 [assembly:System.Reflection.AssemblyTitle("Kim-GTA6启动器")]
 [assembly:System.Reflection.AssemblyDescription("游戏项目选择与启动")]
 [assembly:System.Reflection.AssemblyProduct("Kim-GTA6启动器")]
-[assembly:System.Reflection.AssemblyVersion("1.4.2.0")]
+[assembly:System.Reflection.AssemblyVersion("1.4.3.0")]
 internal sealed class Launcher : Form {
     readonly Hardware hw=new Hardware();readonly ComboBox projects=new ComboBox();readonly ComboBox game=new ComboBox();int searchId;
     readonly ComboBox trainer=new ComboBox();readonly Label status=new Label();readonly Button launch=new Button();
     readonly LinkLabel openLog=new LinkLabel();string currentLog;int launchNumber;
     readonly Dictionary<string,TrainerMode> mods=new Dictionary<string,TrainerMode>();
-    string scriptHookHome, amdDeployment;
-    readonly LinkLabel amdFolder=new LinkLabel{Text="本地项目…",AutoSize=true,Anchor=AnchorStyles.Right,LinkColor=Color.PaleTurquoise};
+    string scriptHookHome, amdDeployment, foxhoundDeployment;
+    readonly LinkLabel deploymentLink=new LinkLabel{Text="本地项目…",AutoSize=true,Anchor=AnchorStyles.Right,LinkColor=Color.PaleTurquoise};
     string Selected{get{return projects.SelectedIndex<1?hw.Recommended:Runtime.Projects[projects.SelectedIndex-1];}}
     static Label TextLine(string s, int pt, bool bold){return new Label{Text=s,Dock=DockStyle.Fill,AutoEllipsis=true,TextAlign=ContentAlignment.MiddleLeft,Font=new Font("Microsoft YaHei UI",pt,bold?FontStyle.Bold:FontStyle.Regular)};}
     public Launcher(){
@@ -46,7 +46,7 @@ internal sealed class Launcher : Form {
         projectHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
         projectHeader.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));projectHeader.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         projectHeader.Controls.Add(TextLine("运行项目",10,true),0,0);
-        projectHeader.Controls.Add(amdFolder,1,0);amdFolder.LinkClicked+=delegate{ChooseAmdDeployment();};
+        projectHeader.Controls.Add(deploymentLink,1,0);deploymentLink.LinkClicked+=delegate{ChooseDeployment();};
         var mandy=new LinkLabel{Text="曼迪换装…",AutoSize=true,Anchor=AnchorStyles.Right,LinkColor=Color.PaleTurquoise};
         mandy.LinkClicked+=delegate{using(var dialog=new MandyDialog())dialog.ShowDialog(this);};
         projectHeader.Controls.Add(mandy,2,0);full(projectHeader,5);
@@ -64,7 +64,10 @@ internal sealed class Launcher : Form {
         };
         launch.Text="启动游戏";launch.Dock=DockStyle.Fill;Style(launch,true);full(launch,9);
         using(var k=Registry.CurrentUser.OpenSubKey(@"Software\PortPilot")){
-            if(k!=null)amdDeployment=Convert.ToString(k.GetValue("AmdDeployment",""));
+            if(k!=null){
+                amdDeployment=Convert.ToString(k.GetValue("AmdDeployment",""));
+                foxhoundDeployment=Convert.ToString(k.GetValue("FoxhoundDeployment",""));
+            }
             if(k!=null)scriptHookHome=Convert.ToString(k.GetValue("ScriptHookFolder",""));
             if(k!=null){game.Text=Convert.ToString(k.GetValue("Game",""));foreach(string id in Runtime.Projects){int mode;int.TryParse(Convert.ToString(k.GetValue("Mod-"+id,"0")),out mode);mods[id]=Enum.IsDefined(typeof(TrainerMode),mode)?(TrainerMode)mode:TrainerMode.Off;}}
             string project=k==null ? "" : Convert.ToString(k.GetValue("Project",""));
@@ -80,25 +83,25 @@ internal sealed class Launcher : Form {
         RefreshProject();
         launch.Click+=async delegate{
             string entered=game.Text.Trim().Trim('"');
-            if(Selected!=Runtime.AmdProfile && Directory.Exists(entered)){await FindGame(entered);entered=game.Text.Trim();}
-            if(Selected!=Runtime.AmdProfile && !GameLocation.IsGame(entered)){status.Text="请选择一份游戏本体，或点击「选文件夹」。";return;}
+            if(!Runtime.HasSettingsPanel(Selected) && Directory.Exists(entered)){await FindGame(entered);entered=game.Text.Trim();}
+            if(!Runtime.HasSettingsPanel(Selected) && !GameLocation.IsGame(entered)){status.Text="请选择一份游戏本体，或点击「选文件夹」。";return;}
             searchId++;
             var id=Selected;var useMod=Runtime.Modes(Selected)[trainer.SelectedIndex];var path=entered;
-            string local=id==Runtime.AmdProfile ? amdDeployment : null;
+            string local=DeploymentFor(id);
             int attempt=++launchNumber;
             string log=null, saveSummary=null;
             try{
-                launch.Enabled=false;status.Text=id==Runtime.AmdProfile?"正在打开 VIctory-AMD 原项目设置…":"正在准备 "+id+" …";
+                launch.Enabled=false;status.Text=Runtime.HasSettingsPanel(id)?"正在打开 "+id+" 原项目设置…":"正在准备 "+id+" …";
                 log=Runtime.NewLaunchLog(id,useMod,Runtime.Home);currentLog=log;openLog.Visible=log!=null;
-                string root=id==Runtime.AmdProfile && !String.IsNullOrEmpty(local) && useMod==TrainerMode.Off
+                string root=Runtime.HasSettingsPanel(id) && !String.IsNullOrEmpty(local) && useMod==TrainerMode.Off
                     ? null : await Task.Run(()=>Runtime.Prepare(Runtime.Home));
                 if(useMod==TrainerMode.ScriptHook && !ChooseScriptHook())return;
                 DateTime startedUtc=DateTime.UtcNow;
                 using(var proc=await Task.Run(()=>Runtime.Start(root,id,path,useMod,hw,log,s=>saveSummary=s,scriptHookHome,local))){
                     SaveSettings();
                     if(IsDisposed||Disposing)return;
-                    if(id==Runtime.AmdProfile){
-                        status.Text="已交给 VIctory-AMD 设置面板，在面板中点 PLAY 开始游戏。";
+                    if(Runtime.HasSettingsPanel(id)){
+                        status.Text="已打开 "+id+" 设置面板，在面板中点 Play 开始游戏。";
                         return;
                     }
                     status.Text=id+" 正在启动…"+(saveSummary==null?"":"  ·  "+saveSummary);launch.Enabled=true;
@@ -168,33 +171,42 @@ internal sealed class Launcher : Form {
             default:return "修改器关闭";
         }
     }
-    void ChooseAmdDeployment(){
+    string DeploymentFor(string id){
+        if(id==Runtime.Foxhound)return foxhoundDeployment;
+        return id==Runtime.AmdProfile ? amdDeployment : null;
+    }
+    void ChooseDeployment(){
+        string id=Selected;
+        bool fox=id==Runtime.Foxhound;
+        string files=fox ? "Foxhound.exe 和 victory.exe" : "victory.exe 和 VIctory.ps1";
+        string local=DeploymentFor(id);
         var menu=new ContextMenuStrip();
-        var choose=menu.Items.Add("选择已部署的 VIctory-AMD 目录…");
-        var bundled=menu.Items.Add("使用内置 VIctory-AMD 30.8");
-        bundled.Enabled=!String.IsNullOrEmpty(amdDeployment);
+        var choose=menu.Items.Add("选择已部署的 "+id+" 目录…");
+        var bundled=menu.Items.Add(fox ? "使用内置 "+Runtime.ProjectName(id) : "使用内置 VIctory-AMD 30.8");
+        bundled.Enabled=!String.IsNullOrEmpty(local);
         choose.Click+=delegate{
-            using(var dialog=new FolderBrowserDialog{Description="选择含 victory.exe 和 VIctory.ps1 的 VIctory-AMD 安装目录",ShowNewFolderButton=false}){
-                if(Directory.Exists(amdDeployment))dialog.SelectedPath=amdDeployment;
+            using(var dialog=new FolderBrowserDialog{Description="选择含 "+files+" 的 "+id+" 安装目录",ShowNewFolderButton=false}){
+                if(Directory.Exists(local))dialog.SelectedPath=local;
                 if(dialog.ShowDialog(this)!=DialogResult.OK)return;
-                if(!AmdPanel.IsDeployment(dialog.SelectedPath)){
-                    MessageBox.Show(this,"请选择原项目的安装目录，里面应有 victory.exe 和 VIctory.ps1。",Text);return;
+                if(!(fox ? FoxhoundPanel.IsDeployment(dialog.SelectedPath) : AmdPanel.IsDeployment(dialog.SelectedPath))){
+                    MessageBox.Show(this,"请选择原项目的安装目录，里面应有 "+files+"。",Text);return;
                 }
-                SetAmdDeployment(dialog.SelectedPath);
+                SetDeployment(id,dialog.SelectedPath);
             }
         };
-        bundled.Click+=delegate{SetAmdDeployment("");};
+        bundled.Click+=delegate{SetDeployment(id,"");};
         menu.Closed+=delegate{BeginInvoke(new Action(menu.Dispose));};
-        menu.Show(amdFolder,0,amdFolder.Height);
+        menu.Show(deploymentLink,0,deploymentLink.Height);
     }
-    void SetAmdDeployment(string path){
-        amdDeployment=path;
-        using(var k=Registry.CurrentUser.CreateSubKey(@"Software\PortPilot"))k.SetValue("AmdDeployment",path);
+    void SetDeployment(string id,string path){
+        bool fox=id==Runtime.Foxhound;
+        if(fox)foxhoundDeployment=path;else amdDeployment=path;
+        using(var k=Registry.CurrentUser.CreateSubKey(@"Software\PortPilot"))k.SetValue(fox?"FoxhoundDeployment":"AmdDeployment",path);
         ShowMode();
     }
     void RefreshProject(){
-        amdFolder.Visible=Selected==Runtime.AmdProfile;
-        launch.Text=Selected==Runtime.AmdProfile ? "打开项目设置" : "启动游戏";
+        deploymentLink.Visible=Runtime.HasSettingsPanel(Selected);
+        launch.Text=Runtime.HasSettingsPanel(Selected) ? "打开项目设置" : "启动游戏";
         TrainerMode saved;mods.TryGetValue(Selected,out saved);var available=Runtime.Modes(Selected);
         trainer.Items.Clear();foreach(var mode in available)trainer.Items.Add(ModeName(mode));
         trainer.Enabled=available.Length>1;
@@ -203,13 +215,17 @@ internal sealed class Launcher : Form {
     void ShowMode(){
         if(trainer.SelectedIndex<0)return;
         var mode=Runtime.Modes(Selected)[trainer.SelectedIndex];
-        string amdMenu=mode==TrainerMode.VIper ? "F4 打开中文 VIper · " : "";
-        if(Selected==Runtime.AmdProfile){
-            status.Text=amdMenu+(String.IsNullOrEmpty(amdDeployment) ? "内置 30.8 · 画质、帧生成和着色器预热在启动前设置" : "本地项目 · "+amdDeployment);
+        string trainerHint=mode==TrainerMode.VIper ? "F4 打开中文 VIper · " : "";
+        if(Selected==Runtime.Foxhound){
+            status.Text=trainerHint+(String.IsNullOrEmpty(foxhoundDeployment) ? "Foxhound 原版面板 · 可选择画质、存档配置和缓存目录" : "本地项目 · "+foxhoundDeployment);
             return;
         }
-        if(Selected==Runtime.DexNom){status.Text=amdMenu+"DexNom RayTime · Series X · 默认关闭光线追踪";return;}
-        if(Selected==Runtime.Xen){status.Text=amdMenu+"RAZDA4A XEN · Series S · 8 GB 显存使用低显存预设 · F3 查看帧率";return;}
+        if(Selected==Runtime.AmdProfile){
+            status.Text=trainerHint+(String.IsNullOrEmpty(amdDeployment) ? "内置 30.8 · 画质、帧生成和着色器预热在启动前设置" : "本地项目 · "+amdDeployment);
+            return;
+        }
+        if(Selected==Runtime.DexNom){status.Text=trainerHint+"DexNom RayTime · Series X · 默认关闭光线追踪";return;}
+        if(Selected==Runtime.Xen){status.Text=trainerHint+"RAZDA4A XEN · Series S · 8 GB 显存使用低显存预设 · F3 查看帧率";return;}
         status.Text="NVIDIA "+Runtime.Release(Selected).Tag+(mode==TrainerMode.Off?" · 修改器关闭":" · F4 打开修改器")+" · F1 调整画质";
     }
     void SaveSettings(){using(var k=Registry.CurrentUser.CreateSubKey(@"Software\PortPilot")){k.SetValue("Game",game.Text);k.SetValue("Project",projects.SelectedIndex==0?"":Selected);foreach(var pair in mods)k.SetValue("Mod-"+pair.Key,((int)pair.Value).ToString());}}
@@ -251,6 +267,15 @@ internal sealed class Launcher : Form {
                 throw new InvalidDataException("Project Mandy accepted an incomplete profile");
             foreach(var id in Runtime.Projects){foreach(TrainerMode mode in Runtime.Modes(id)){bool on=mode==TrainerMode.ScriptHook;
                 var p=Runtime.Plan(root,id,@"C:\示例 游戏\game_scarlett_master.exe",mode,hw,args[1],fixture);
+                if(id==Runtime.Foxhound){
+                    string title=@"C:\示例 游戏\game_scarlett_master.exe";
+                    if(mode==TrainerMode.VIper)title=Path.ChangeExtension(title,".kim-zh.viper");
+                    if(!File.Exists(p.FileName) || p.FileName!=Path.Combine(root,id,"Foxhound.exe")
+                        || p.WorkingDirectory!=Path.Combine(root,id) || p.Arguments!="--game "+Runtime.Quote(title))
+                        throw new InvalidDataException("Foxhound settings panel: "+mode);
+                    lines.Add(id+" mod="+mode+" "+Path.GetFileName(p.FileName)+" "+p.Arguments);
+                    continue;
+                }
                 if(id==Runtime.AmdProfile){
                     if(!File.Exists(p.FileName) || !p.Arguments.Contains("-File ") || p.Arguments.Contains("-NoGui")
                         || p.EnvironmentVariables["KIM_AMD_TRAINER"]!=mode.ToString()
@@ -279,7 +304,7 @@ internal sealed class Launcher : Form {
         Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
         var form=new Launcher();
         if(args.Length==1 && args[0]=="--play-saved"){
-            form.Shown+=delegate{if(form.Selected==Runtime.AmdProfile || GameLocation.IsGame(form.game.Text))form.BeginInvoke(new Action(form.launch.PerformClick));};
+            form.Shown+=delegate{if(Runtime.HasSettingsPanel(form.Selected) || GameLocation.IsGame(form.game.Text))form.BeginInvoke(new Action(form.launch.PerformClick));};
         }
         Application.Run(form);return 0;
     }
