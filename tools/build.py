@@ -12,6 +12,7 @@ import subprocess
 import tempfile
 import zipfile
 
+import amd_panel
 import radeon_presets
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -192,9 +193,14 @@ def verify(exe, temp, csc, lock):
     log_test = temp / "LaunchLogTests.exe"
     subprocess.run([str(csc), "/nologo", "/platform:x64", "/codepage:65001", "/out:" + str(log_test),
                     "/r:System.IO.Compression.dll",
-                    *[str(ROOT / "src" / name) for name in ("Runtime.cs", "Hardware.cs", "AmdRuntime.cs", "SaveLibrary.cs", "CrashReport.cs")],
+                    *[str(ROOT / "src" / name) for name in ("Runtime.cs", "Hardware.cs", "AmdRuntime.cs", "AmdPanel.cs", "GameLocation.cs", "SaveLibrary.cs", "CrashReport.cs")],
+                    "/resource:" + str(temp / "kim-amd-panel.ps1") + ",kim-amd-panel.ps1",
                     str(temp / "Build.cs"), str(ROOT / "tests/LaunchLogTests.cs")], check=True)
     subprocess.run([str(log_test), str(temp), str(unpacked)], check=True, timeout=90)
+    powershell = Path(os.environ["WINDIR"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    subprocess.run([str(powershell), "-NoProfile", "-STA", "-ExecutionPolicy", "RemoteSigned", "-File",
+                    str(ROOT / "tests/AmdPanelTests.ps1"), str(temp / "kim-amd-panel.ps1"), str(temp),
+                    str(log_test), str(exe)], check=True, timeout=60)
 
 
 def build(component, output, lock):
@@ -222,9 +228,14 @@ def build(component, output, lock):
             mandy_hosts.extend([release["official_exe_sha256"], release["trainer_exe_sha256"]])
         metadata.write_text(
             'internal static class Build { internal const string Id="' + lock["manifest_id"] +
+            '"; internal const string AmdPanelHash="' + AMD["files"]["VIctory.ps1"] +
             '"; internal static readonly string[] MandyHosts = {' + ','.join(map(json.dumps, mandy_hosts)) +
             '}; internal static readonly RuntimeRelease[] Releases = {\n    ' +
             ',\n    '.join(entries) + '\n}; }\n', encoding="utf-8")
+        with zipfile.ZipFile(component) as archive:
+            original = archive.read(AMD_PROJECT + "/VIctory.ps1")
+        panel = temp / "kim-amd-panel.ps1"
+        panel.write_bytes(amd_panel.render(original, AMD["files"]["VIctory.ps1"]))
         binary = temp / "Kim-GTA6-Launcher.exe"
         src = ROOT / "src"
         subprocess.run([str(csc), "/nologo", "/target:winexe", "/platform:x64", "/optimize+",
@@ -232,6 +243,7 @@ def build(component, output, lock):
                         "/win32icon:" + str(ROOT / "assets/kim.ico"),
                         "/win32manifest:" + str(src / "app.manifest"),
                         "/resource:" + str(component) + ",payload.zip",
+                        "/resource:" + str(panel) + ",kim-amd-panel.ps1",
                         "/r:System.IO.Compression.dll", "/r:System.Windows.Forms.dll", "/r:System.Web.Extensions.dll",
                         "/r:System.Drawing.dll",
                         *map(str, sorted(src.glob("*.cs"))), str(metadata)], check=True)

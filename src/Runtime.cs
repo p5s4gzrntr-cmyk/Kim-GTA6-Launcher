@@ -95,7 +95,7 @@ internal static class Runtime {
     }
     internal static void ApplyLaunchLog(ProcessStartInfo start,string id,string log){
         // The matching local host can also start with a redirected or unavailable log.
-        if(id==AmdProfile || id==Xen){
+        if(id==Xen){
             if(!String.IsNullOrEmpty(log)){
                 start.EnvironmentVariables["VICTORY_LOG_FILE"]=Path.ChangeExtension(log,"amd.log");
                 start.EnvironmentVariables["VICTORY_FRAME_TIMES_FILE"]=Path.ChangeExtension(log,"frames.csv");
@@ -121,8 +121,9 @@ internal static class Runtime {
         return parent!=null && String.Equals(Path.GetFileName(full.TrimEnd(Path.DirectorySeparatorChar)),"shvi",StringComparison.OrdinalIgnoreCase)
             && HasScriptHook(parent.FullName)?parent.FullName:null;
     }
-    internal static ProcessStartInfo Plan(string root,string id,string game,TrainerMode mod,Hardware hw,string home,string scriptHookHome=null){
+    internal static ProcessStartInfo Plan(string root,string id,string game,TrainerMode mod,Hardware hw,string home,string scriptHookHome=null,string amdDeployment=null){
         if(!Modes(id).Contains(mod))throw new ArgumentException("此项目不支持所选菜单。");
+        if(id==AmdProfile)return AmdPanel.Plan(root,amdDeployment,game,mod,home);
         string runner = id==Xen ? "RAZDA4A_XEN.exe" : "victory.exe";
         if(IsNvidia(id) && mod!=TrainerMode.Off)runner="victory-trainer.exe";
         var engine=PathUnder(root,id+"/"+runner);
@@ -132,7 +133,7 @@ internal static class Runtime {
         if(IsNvidia(id) && mod==TrainerMode.VIper)args+=" --series-s --dlss off --framegen 2 --fg-type dlss";
         var p=new ProcessStartInfo(engine,args){UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(engine)};
         var env=p.EnvironmentVariables;
-        foreach(var key in env.Keys.Cast<string>().Where(k=>k.StartsWith("VICTORY_",StringComparison.OrdinalIgnoreCase)||k.StartsWith("PORTPILOT_",StringComparison.OrdinalIgnoreCase)||(id==AmdProfile && k.StartsWith("MIMALLOC_",StringComparison.OrdinalIgnoreCase))).ToArray())env.Remove(key);
+        foreach(var key in env.Keys.Cast<string>().Where(k=>k.StartsWith("VICTORY_",StringComparison.OrdinalIgnoreCase)||k.StartsWith("PORTPILOT_",StringComparison.OrdinalIgnoreCase)).ToArray())env.Remove(key);
         foreach(string key in new[]{"VICTORY_STREAMLINE_DIR","VICTORY_FIDELITYFX_DIR"}){
             string sdk=Environment.GetEnvironmentVariable(key);if(!String.IsNullOrEmpty(sdk)&&Path.IsPathRooted(sdk)&&Directory.Exists(sdk))env[key]=sdk;
         }
@@ -142,7 +143,6 @@ internal static class Runtime {
         env["VICTORY_PC_DXC"]=Path.Combine(dx,"dxc.exe");
         string profile=Path.Combine(home,"profiles",ProfileFor(id));
         env["VICTORY_HOME"]=profile;env["VICTORY_CACHE_DIR"]=Path.Combine(profile,"cache");env["VICTORY_DATA_DIR"]=Path.Combine(profile,"data");env["VICTORY_GAME_DIR"]=dir;
-        if(id==AmdProfile)AmdRuntime.Configure(p,game,hw);
         if(id==DexNom || id==Xen)AmdRuntime.ConfigureRanked(p,id,game,hw);
         if(mod==TrainerMode.ScriptHook){
             if(!HasScriptHook(scriptHookHome))throw new FileNotFoundException("请选择包含 shvi_core.dll 和 plugins\\trainer.asi 的本地 shvi 文件夹。");
@@ -150,7 +150,12 @@ internal static class Runtime {
         }
         return p;
     }
-    internal static Process Start(string root,string id,string game,TrainerMode mod,Hardware hw,string logFile,Action<string> selectedSave,string scriptHookHome){
+    internal static Process Start(string root,string id,string game,TrainerMode mod,Hardware hw,string logFile,Action<string> selectedSave,string scriptHookHome,string amdDeployment=null){
+        if(id==AmdProfile){
+            var panel=Plan(root,id,game,mod,hw,Home,scriptHookHome,amdDeployment);
+            AppendLog(logFile,"打开 VIctory-AMD 项目设置 · "+panel.WorkingDirectory);
+            return Process.Start(panel);
+        }
         if(!File.Exists(game)||!Path.GetFileName(game).Equals("game_scarlett_master.exe",StringComparison.OrdinalIgnoreCase))throw new FileNotFoundException("请选择游戏目录中的 game_scarlett_master.exe。");
         var p=Plan(root,id,Path.GetFullPath(game),mod,hw,Home,scriptHookHome);
         var save=SaveLibrary.Prepare(Home,ProfileFor(id),Path.GetFullPath(game),p.EnvironmentVariables["VICTORY_DATA_DIR"],s=>AppendLog(logFile,s));
@@ -167,23 +172,23 @@ internal static class Runtime {
             ? "VIper 从 F1 读取输出分辨率、DLSS 模式和 NVIDIA 帧生成倍数。"
             : "使用所选 AMD 运行器打开 VIper 游戏副本，进游戏后按 F4 打开中文菜单。");
         foreach(var key in new[]{"VICTORY_CACHE_DIR","VICTORY_DATA_DIR"})Directory.CreateDirectory(p.EnvironmentVariables[key]);
-        if(mod==TrainerMode.VIper){
-            var patcher=new ProcessStartInfo(Path.Combine(root,"VIper","portpilot-viper.exe"),"patch "+Quote(Path.GetFullPath(game))){
-                WorkingDirectory=Path.GetDirectoryName(Path.GetFullPath(game)),UseShellExecute=false,CreateNoWindow=true,RedirectStandardError=true};
-            string name;
-            using(var hash=SHA256.Create())name=Hex(hash.ComputeHash(Encoding.UTF8.GetBytes(Path.GetFullPath(game).ToUpperInvariant())));
-            using(var fileLock=new Mutex(false,@"Local\PortPilot-VIper-"+name)){
-                try{if(!fileLock.WaitOne(TimeSpan.FromMinutes(3)))throw new IOException("另一份启动器正在生成修改版副本。");}catch(AbandonedMutexException){}
-                try{
-                    using(var patch=Process.Start(patcher)){
-                        string reason=patch.StandardError.ReadToEnd();patch.WaitForExit();
-                        if(patch.ExitCode!=0 || !File.Exists(Path.ChangeExtension(game,".kim-zh.viper")))
-                            throw new InvalidOperationException("VIper 未能生成本体副本。"+reason.Trim());
-                    }
-                }finally{fileLock.ReleaseMutex();}
-            }
-        }
-        if(id==AmdProfile)AmdRuntime.WarmShaders(p,Path.GetFullPath(game),logFile,hw.Threads);
+        if(mod==TrainerMode.VIper)PrepareViper(root,game);
         return Process.Start(p);
+    }
+    internal static void PrepareViper(string root,string game){
+        var patcher=new ProcessStartInfo(Path.Combine(root,"VIper","portpilot-viper.exe"),"patch "+Quote(Path.GetFullPath(game))){
+            WorkingDirectory=Path.GetDirectoryName(Path.GetFullPath(game)),UseShellExecute=false,CreateNoWindow=true,RedirectStandardError=true};
+        string name;
+        using(var hash=SHA256.Create())name=Hex(hash.ComputeHash(Encoding.UTF8.GetBytes(Path.GetFullPath(game).ToUpperInvariant())));
+        using(var fileLock=new Mutex(false,@"Local\PortPilot-VIper-"+name)){
+            try{if(!fileLock.WaitOne(TimeSpan.FromMinutes(3)))throw new IOException("另一份启动器正在生成修改版副本。");}catch(AbandonedMutexException){}
+            try{
+                using(var patch=Process.Start(patcher)){
+                    string reason=patch.StandardError.ReadToEnd();patch.WaitForExit();
+                    if(patch.ExitCode!=0 || !File.Exists(Path.ChangeExtension(game,".kim-zh.viper")))
+                        throw new InvalidOperationException("VIper 未能生成本体副本。"+reason.Trim());
+                }
+            }finally{fileLock.ReleaseMutex();}
+        }
     }
 }

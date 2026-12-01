@@ -61,39 +61,44 @@ internal static class LaunchLogTests {
         catch(ArgumentException){}
     }
 
-    static void CheckAmd(string root, string home, string temp) {
-        const string id = Runtime.AmdProfile;
-        var card = new Hardware { Vendor=0x1002, Gpu="AMD Radeon RX 7600", Video=8UL<<30, Ram=16UL<<30, Threads=12 };
-        string game = Path.Combine(home, "我的 游戏 & 进度", "game_scarlett_master.exe");
-        Check(card.Recommended==Runtime.DexNom, "AMD catalogue");
-        var plan = Runtime.Plan(root, id, game, TrainerMode.Off, card, home);
-        string log = Runtime.NewLaunchLog(id, TrainerMode.Off, home, temp);
-        Runtime.ApplyLaunchLog(plan, id, log);
-        string profile = Path.Combine(home, "profiles", id);
-        var env = plan.EnvironmentVariables;
-        Check(plan.FileName==Path.Combine(root,id,"victory.exe") && plan.Arguments=="run --console series-s "+Runtime.Quote(game)+" --execute", "AMD execution command");
-        Check(env["VICTORY_DATA_DIR"]==Path.Combine(profile,"data") && env["VICTORY_CACHE_DIR"]==Path.Combine(profile,"cache") &&
-            env["VICTORY_FIDELITYFX_DIR"]==Path.Combine(root,id,"fidelityfx") && env["VICTORY_STREAMLINE_DIR"]==null, "AMD data, cache and FidelityFX isolation");
-        Check(Path.GetDirectoryName(log)==Path.Combine(profile,"logs") && env["VICTORY_LOG_FILE"]==Path.ChangeExtension(log,"amd.log"), "AMD run log");
-        Check(env["VICTORY_TEXTURE_MAX"]=="512" && env["VICTORY_FILE_PHYSICAL"]=="1" && env["VICTORY_PIPELINE_WORKERS"]=="3" &&
-            env["VICTORY_SUBMIT_FRAMES"]=="1" && env["VICTORY_FIDELITYFX_FRAMEGEN"]=="0", "RX 7600 official preset");
-        card.Gpu="Radeon RX 9070 XT"; card.Video=(ulong)(15.7*(1UL<<30)); card.Ram=32UL<<30;card.Threads=32;
-        var high = Runtime.Plan(root,id,game,TrainerMode.Off,card,home).EnvironmentVariables;
-        Check(card.Recommended==Runtime.DexNom && high["VICTORY_TEXTURE_MAX"]=="1024" && high["VICTORY_FILE_PHYSICAL"]=="0" &&
-            high["VICTORY_DISPLAY_MODE"]=="2560x1440" && high["VICTORY_PIPELINE_WORKERS"]=="6", "RX 9070 XT official preset");
-        card.Gpu="AMD Radeon(TM) Graphics";Check(!card.SupportedRadeon,"Integrated Radeon must not select the RX preset");
-        card.Vendor=0x10de;card.Gpu="NVIDIA GeForce RTX 5070 Ti";Check(card.Recommended==Runtime.NvidiaCurrent,"RTX should select 30.03");
-        CheckAmdViper(root,id,game,card,home);
-        // The receipt uses the actual OS argument parser, without starting a GPU workload.
-        string receipt=Path.Combine(home,"amd-warm-receipt.txt");
-        plan.FileName=System.Reflection.Assembly.GetExecutingAssembly().Location;
-        plan.EnvironmentVariables["KIM_TEST_AMD_RECEIPT"]=receipt;
-        AmdRuntime.WarmShaders(plan,game,log,12);
-        var calls=File.ReadAllLines(receipt);
-        string prefix=Path.Combine(profile,"data")+"|";
-        Check(calls.Length==2 && calls[0]==prefix+"shaders|"+Path.Combine(Path.GetDirectoryName(game),"shaders.rpf")+"|"+game &&
-            calls[1]==prefix+"warm|--jobs|8", "AMD shader preflight order, quoting, worker count or save root");
-        Console.WriteLine("OK AMD original CLI, Radeon/RTX recommendations, FPS preset, isolated saves and two preparation processes");
+    static void CheckAmd(string root,string home,string temp) {
+        var card=new Hardware{Vendor=0x1002,Gpu="AMD Radeon RX 7600",Video=8UL<<30};
+        string id=Runtime.AmdProfile;
+        string local=Directory.CreateDirectory(Path.Combine(temp,"已有部署 & 设置")).FullName;
+        var ini=Path.Combine(local,"victory.ini");
+        File.WriteAllText(ini,"Precompile=Off");
+        foreach(var name in new[]{"victory.exe","VIctory Launcher.cmd","VIctory.ps1"})File.WriteAllText(Path.Combine(local,name),"fixture");
+        var native=Runtime.Plan(null,id,"",TrainerMode.Off,card,home,null,local);
+        Check(native.FileName==Path.Combine(local,"VIctory Launcher.cmd") && native.WorkingDirectory==local
+            && native.UseShellExecute && native.Arguments=="","Local deployment must use its own launcher");
+        File.WriteAllText(native.FileName,"@echo off\r\ncd > kim-native-started.txt\r\n",System.Text.Encoding.ASCII);
+        using(var child=Process.Start(native)){
+            Check(child!=null && child.WaitForExit(10000) && child.ExitCode==0,"Local launcher did not start");
+        }
+        Check(File.Exists(Path.Combine(local,"kim-native-started.txt")),"Local launcher used the wrong working directory");
+        Check(File.ReadAllText(ini)=="Precompile=Off" && !Directory.Exists(Path.Combine(local,"cache")),"Local preferences changed");
+        try {Runtime.Plan(null,id,"",TrainerMode.Off,card,home,null,local+"-gone");throw new Exception("Missing deployment accepted");}
+        catch(DirectoryNotFoundException){}
+        foreach(var mode in new[]{TrainerMode.Off,TrainerMode.VIper}){
+            var plan=Runtime.Plan(root,id,"",mode,card,home);
+            Check(plan.EnvironmentVariables["KIM_AMD_STATE"]==Path.Combine(home,"profiles",id)
+                && plan.EnvironmentVariables["KIM_AMD_ENGINE"]==Path.Combine(root,id)
+                && plan.EnvironmentVariables["KIM_AMD_TRAINER"]==mode.ToString()
+                && plan.EnvironmentVariables["KIM_AMD_SCOPE"]=="managed","Managed AMD panel mode");
+            Check(plan.FileName.EndsWith("powershell.exe",StringComparison.OrdinalIgnoreCase) && !plan.Arguments.Contains("-NoGui")
+                && !plan.Arguments.Contains("--execute"),"Opening settings must not start game or preheat");
+        }
+        try{Runtime.Plan(root,id,"",TrainerMode.ScriptHook,card,home);throw new Exception("Unsupported AMD menu");}
+        catch(ArgumentException){}
+        try{Runtime.Plan(root,id,"",TrainerMode.VIper,card,home,null,local);throw new Exception("Mismatched local panel accepted for VIper");}
+        catch(InvalidOperationException){}
+        File.Copy(Path.Combine(root,id,"VIctory.ps1"),Path.Combine(local,"VIctory.ps1"),true);
+        var mod=Runtime.Plan(root,id,"",TrainerMode.VIper,card,home,null,local);
+        Check(mod.EnvironmentVariables["KIM_AMD_STATE"]==local && mod.WorkingDirectory==local && mod.EnvironmentVariables["KIM_AMD_SCOPE"]=="local","VIper must reuse local installation");
+        Check(card.Recommended==Runtime.DexNom,"Radeon recommendation");
+        card.Vendor=0x10de;card.Gpu="NVIDIA GeForce RTX 5070 Ti";
+        Check(card.Recommended==Runtime.NvidiaCurrent,"GeForce recommendation");
+        Console.WriteLine("OK AMD native launcher, local installs, preserved preferences and original save paths");
     }
     static void CheckRankedRadeon(string root, string home) {
         var card = new Hardware { Vendor=0x1002, Gpu="Radeon RX 7600", Video=8UL<<30 };
@@ -126,8 +131,10 @@ internal static class LaunchLogTests {
     }
     public static void Main(string[] args){
         string receipt=Environment.GetEnvironmentVariable("KIM_TEST_AMD_RECEIPT");
-        if(receipt!=null && args.Length>0 && (args[0]=="shaders" || args[0]=="warm")){
-            File.AppendAllLines(receipt,new[]{Environment.GetEnvironmentVariable("VICTORY_DATA_DIR")+"|"+String.Join("|",args)});
+        if(receipt!=null && args.Length==4 && args[0]=="--amd-title"){
+            File.WriteAllLines(receipt,new[]{args[1],args[2],args[3]});
+            string data=args[3]=="local" ? "" : Environment.GetEnvironmentVariable("KIM_TEST_AMD_DATA");
+            Console.WriteLine("OK|"+Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(data)));
             return;
         }
         string fixture=Directory.CreateDirectory(Path.Combine(args[0],"log-test-"+Guid.NewGuid().ToString("N"))).FullName;

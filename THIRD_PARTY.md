@@ -19,7 +19,7 @@
 | 组件 | Cargo Release 构建入口 |
 | --- | --- |
 | VIctory-NVIDIA 11.28.03 / 11.30.03 | 两个目录分别为 `VIctory-NVIDIA` 和 `VIctory-NVIDIA-11.30.03`。每个目录的 `victory.exe` 来自对应的上游发布。解压 `sources/<目录名>.zip`，运行 `cargo build --release --locked -p victory --bin portpilot-nv-host`，将产物放在同一目录的 `victory-trainer.exe`。原始源码及校验分别位于 `sources/<目录名>-upstream.zip` 和 `nvidia-upstream.json`。 |
-| VIctory-AMD 11.30.8 | `VIctory-AMD/` 内保留该版本的原始运行器、D3D12 Core、FidelityFX 组件和许可。原始源码为 `sources/VIctory-AMD-upstream.zip`，组件哈希见 `amd-upstream.json`。开发者可用 `tools/export-amd-presets.ps1 -Launcher <VIctory.ps1> -OutputFile <kim-defaults.ini>` 从固定发行版生成 Kim 使用的自动预设。 |
+| VIctory-AMD 11.30.8 | `VIctory-AMD/` 内保留该版本的原始运行器、D3D12 Core、FidelityFX 组件和许可。原始源码为 `sources/VIctory-AMD-upstream.zip`，组件哈希见 `amd-upstream.json`。构建时使用已校验的原版设置面板生成 Kim 的面板入口。适配位于 `tools/amd_panel.py` 和 `src/AmdTitle.ps1`，运行项目和渲染组件沿用原版。 |
 | DexNom / RAZDA4A XEN | 运行器、预设和所附库来自所选 Windows 包。对应源码为 sources/DexNom-RayTime-upstream.zip 和 sources/RAZDA4A-XEN-upstream.zip。发行文件校验、发行与源码提交见 radeon-projects.json；构建时从受校验的预设生成 Kim 使用的数据表。 |
 | Project Mandy | 内嵌完整上游源码包（提交 837b052ddd60ede2072a71127f7a97db08d4ee73），可从中文入口导出。GPL-3.0-or-later 的 LICENSE、NOTICE.txt 和上游清单都在 ZIP 中。该预览的运行器、私有校验记录和已编译的曼迪插件由现有配置提供。 |
 | VIper | 将 `VIper-0.2.8.zip` 解压为 `viper-source`，`VIper-PortPilot.zip` 解压为同级的 `viper-bridge`。按 VIper 的构建说明准备菜单和 mod 产物，再在 `viper-bridge` 中运行 `cargo build --release --locked` |

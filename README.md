@@ -17,9 +17,17 @@ Windows x64 的社区启动器。一个 EXE 包含两个 NVIDIA 版本和三个 
 | N 卡 · VIctory-NVIDIA 2026.11.28.03 | 手动选择，F1 调画质 | 中文 VIper、ScriptHook VI 或关闭 |
 | AMD · DexNom RayTime 4ad86927 | AMD 默认，Series X，关闭光线追踪 | 中文 VIper 或关闭 |
 | AMD · RAZDA4A XEN Wave 15 | Series S，原生渲染，8 GB 显存使用低显存预设 | 中文 VIper 或关闭 |
-| AMD · VIctory-AMD 2026.11.30.8 | 按显存选择预设，默认 Series S、30 FPS 上限 | 中文 VIper 或关闭 |
+| AMD · VIctory-AMD 2026.11.30.8 | 原项目设置面板，可选本地安装 | 中文 VIper 或关闭 |
 
-两个 NVIDIA 版本共用原来的存档与缓存，分别记住修改器选择。三个 AMD 项目分别使用自己的存档工作目录、缓存和日志。跨项目启动时，Kim 根据完整存档和游戏内的保存时间选择进度，必要时复制到目标项目。在 AMD 项目中选择中文 VIper 后，所选发行包的原版运行器会打开游戏目录中的 VIper 副本，进游戏按 F4 打开菜单。ScriptHook VI 目前仅在两个 NVIDIA 版本中提供。VIctory-AMD 首次启动会翻译着色器并预热已记录的管线。[AMD 作者发行页](https://github.com/eikkapine/victory-amd/releases/tag/v2026.11.30.8)
+两个 NVIDIA 版本共用原来的存档与缓存，分别记住修改器选择。三个 AMD 项目分别使用自己的存档工作目录、缓存和日志。跨项目启动时，Kim 根据完整存档和游戏内的保存时间选择进度，必要时复制到目标项目。在 AMD 项目中选择中文 VIper 后，所选发行包的原版运行器会打开游戏目录中的 VIper 副本，进游戏按 F4 打开菜单。ScriptHook VI 目前仅在两个 NVIDIA 版本中提供。VIctory-AMD 的预热由项目面板中的 **Compile shaders first** 控制。[AMD 作者发行页](https://github.com/eikkapine/victory-amd/releases/tag/v2026.11.30.8)
+
+### 使用已部署的 VIctory-AMD
+
+选 **AMD · VIctory-AMD**，点 **本地项目… → 选择已部署的 VIctory-AMD 目录…**，选择包含 `victory.exe` 和 `VIctory.ps1` 的项目目录。以后点 **打开项目设置** 即可。关闭 Kim 修改器时直接打开该部署自己的启动面板，沿用它的 `victory.ini`、`cache` 和 `data`。可以直接在面板中选游戏目录。
+
+在面板里设好画质、分辨率、主机型号和帧生成，再点 **PLAY**。已有可用缓存时，将 **Compile shaders first** 设为 **Off** 可以跳过启动前预热。新遇到的着色器或更换驱动后的缓存仍可能需要编译。需要手动预热时可点 **Warm Shaders**。
+
+内置 30.8 继续使用 Kim 之前的着色器缓存和剧情存档。选择中文 VIper 时，原版 30.8 面板支持从本地部署加载修改器副本。其他版本或自定义面板可直接用「修改器关闭」打开。要切回内置版本，选 **本地项目… → 使用内置 VIctory-AMD 30.8**。
 
 ## 修改器、画质与存档
 
