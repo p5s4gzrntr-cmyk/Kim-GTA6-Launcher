@@ -122,7 +122,7 @@ def verify(exe, temp, csc, lock):
     plans = report.read_text(encoding="utf-8-sig").splitlines()[3:]
     modes = {project: ["Off", "ScriptHook", "VIper"] for project in NVIDIA_RELEASES}
     for project in [AMD_PROJECT, *RADEON]:
-        modes[project] = ["Off"]
+        modes[project] = ["Off", "VIper"]
     expected = {f"{project} mod={mode}" for project, supported in modes.items() for mode in supported}
     actual = {" ".join(line.split()[:2]) for line in plans}
     if actual != expected or len(plans) != len(expected):

@@ -11,7 +11,7 @@ using Microsoft.Win32;
 [assembly:System.Reflection.AssemblyTitle("Kim-GTA6启动器")]
 [assembly:System.Reflection.AssemblyDescription("游戏项目选择与启动")]
 [assembly:System.Reflection.AssemblyProduct("Kim-GTA6启动器")]
-[assembly:System.Reflection.AssemblyVersion("1.4.0.0")]
+[assembly:System.Reflection.AssemblyVersion("1.4.1.0")]
 internal sealed class Launcher : Form {
     readonly Hardware hw=new Hardware();readonly ComboBox projects=new ComboBox();readonly ComboBox game=new ComboBox();int searchId;
     readonly ComboBox trainer=new ComboBox();readonly Label status=new Label();readonly Button launch=new Button();
@@ -165,12 +165,13 @@ internal sealed class Launcher : Form {
     void ShowMode(){
         if(trainer.SelectedIndex<0)return;
         var mode=Runtime.Modes(Selected)[trainer.SelectedIndex];
+        string amdMenu=mode==TrainerMode.VIper ? "F4 打开中文 VIper · " : "";
         if(Selected==Runtime.AmdProfile){
-            status.Text=hw.SupportedRadeon?"AMD 原版 · 首次启动会预热着色器 · F3 查看帧率":"AMD 原版面向 Radeon RX 6000、7000 和 9000 系列显卡";
+            status.Text=amdMenu+(hw.SupportedRadeon?"AMD 原版 · 首次启动会预热着色器 · F3 查看帧率":"AMD 原版面向 Radeon RX 6000、7000 和 9000 系列显卡");
             return;
         }
-        if(Selected==Runtime.DexNom){status.Text="DexNom RayTime · Series X · 默认关闭光线追踪";return;}
-        if(Selected==Runtime.Xen){status.Text="RAZDA4A XEN · Series S · 8 GB 显存使用低显存预设 · F3 查看帧率";return;}
+        if(Selected==Runtime.DexNom){status.Text=amdMenu+"DexNom RayTime · Series X · 默认关闭光线追踪";return;}
+        if(Selected==Runtime.Xen){status.Text=amdMenu+"RAZDA4A XEN · Series S · 8 GB 显存使用低显存预设 · F3 查看帧率";return;}
         status.Text="NVIDIA "+Runtime.Release(Selected).Tag+(mode==TrainerMode.Off?" · 修改器关闭":" · F4 打开修改器")+" · F1 调整画质";
     }
     void SaveSettings(){using(var k=Registry.CurrentUser.CreateSubKey(@"Software\PortPilot")){k.SetValue("Game",game.Text);k.SetValue("Project",projects.SelectedIndex==0?"":Selected);foreach(var pair in mods)k.SetValue("Mod-"+pair.Key,((int)pair.Value).ToString());}}
@@ -214,14 +215,14 @@ internal sealed class Launcher : Form {
                 if(!File.Exists(p.FileName)||(p.EnvironmentVariables["PORTPILOT_SHVI"]=="1")!=on ||
                     (p.EnvironmentVariables["PORTPILOT_PLUGIN_HOME"]!=null)!=on)throw new InvalidDataException(id);
                 if(on && p.EnvironmentVariables["PORTPILOT_PLUGIN_HOME"]!=fixture)throw new InvalidDataException("External ScriptHook path");
-                var runner = mode!=TrainerMode.Off ? "victory-trainer.exe" : id==Runtime.Xen ? "RAZDA4A_XEN.exe" : "victory.exe";
+                var runner = Runtime.IsNvidia(id) && mode!=TrainerMode.Off ? "victory-trainer.exe" : id==Runtime.Xen ? "RAZDA4A_XEN.exe" : "victory.exe";
                 string prefix = Runtime.IsNvidia(id) ? "play " : id==Runtime.DexNom ? "run " : "run --console series-s ";
                 if(p.FileName!=Path.Combine(root,id,runner) || !p.Arguments.StartsWith(prefix,StringComparison.Ordinal) ||
                    p.EnvironmentVariables["VICTORY_HOME"]!=Path.Combine(args[1],"profiles",Runtime.ProfileFor(id)))
                     throw new InvalidDataException(id+" runner or save profile selection");
                 bool viper=mode==TrainerMode.VIper;
                 if(p.Arguments.Contains(".kim-zh.viper")!=viper ||
-                   p.Arguments.Contains("--series-s --dlss off --framegen 2 --fg-type dlss")!=viper ||
+                   p.Arguments.Contains("--series-s --dlss off --framegen 2 --fg-type dlss")!=(viper && Runtime.IsNvidia(id)) ||
                    !File.Exists(Path.Combine(root,"VIper","portpilot-viper.exe")))
                     throw new InvalidDataException("VIper selection: "+id);
                 lines.Add(id+" mod="+mode+" "+Path.GetFileName(p.FileName)+" "+p.Arguments);

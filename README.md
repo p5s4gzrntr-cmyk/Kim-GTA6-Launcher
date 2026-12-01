@@ -15,11 +15,11 @@ Windows x64 的社区启动器。一个 EXE 包含两个 NVIDIA 版本和三个 
 | --- | --- | --- |
 | N 卡 · VIctory-NVIDIA 2026.11.30.03 | GeForce 默认，F1 调画质 | 中文 VIper、ScriptHook VI 或关闭 |
 | N 卡 · VIctory-NVIDIA 2026.11.28.03 | 手动选择，F1 调画质 | 中文 VIper、ScriptHook VI 或关闭 |
-| AMD · DexNom RayTime 4ad86927 | AMD 默认，Series X，关闭光线追踪 | 关闭 |
-| AMD · RAZDA4A XEN Wave 15 | Series S，原生渲染，8 GB 显存使用低显存预设 | 关闭 |
-| AMD · VIctory-AMD 2026.11.30.8 | 按显存选择预设，默认 Series S、30 FPS 上限 | 关闭 |
+| AMD · DexNom RayTime 4ad86927 | AMD 默认，Series X，关闭光线追踪 | 中文 VIper 或关闭 |
+| AMD · RAZDA4A XEN Wave 15 | Series S，原生渲染，8 GB 显存使用低显存预设 | 中文 VIper 或关闭 |
+| AMD · VIctory-AMD 2026.11.30.8 | 按显存选择预设，默认 Series S、30 FPS 上限 | 中文 VIper 或关闭 |
 
-两个 NVIDIA 版本共用原来的存档与缓存，分别记住修改器选择。三个 AMD 项目分别使用自己的存档工作目录、缓存和日志。跨项目启动时，Kim 根据完整存档和游戏内的保存时间选择进度，必要时复制到目标项目。AMD 项目使用所选发行包的原版运行器。VIctory-AMD 首次启动会翻译着色器并预热已记录的管线。[AMD 作者发行页](https://github.com/eikkapine/victory-amd/releases/tag/v2026.11.30.8)
+两个 NVIDIA 版本共用原来的存档与缓存，分别记住修改器选择。三个 AMD 项目分别使用自己的存档工作目录、缓存和日志。跨项目启动时，Kim 根据完整存档和游戏内的保存时间选择进度，必要时复制到目标项目。在 AMD 项目中选择中文 VIper 后，所选发行包的原版运行器会打开游戏目录中的 VIper 副本，进游戏按 F4 打开菜单。ScriptHook VI 目前仅在两个 NVIDIA 版本中提供。VIctory-AMD 首次启动会翻译着色器并预热已记录的管线。[AMD 作者发行页](https://github.com/eikkapine/victory-amd/releases/tag/v2026.11.30.8)
 
 ## 修改器、画质与存档
 

@@ -45,11 +45,27 @@ internal static class LaunchLogTests {
     }
 
 
+    static void CheckAmdViper(string root,string id,string game,Hardware card,string home) {
+        var modes=Runtime.Modes(id);
+        Check(modes.Length==2 && modes[0]==TrainerMode.Off && modes[1]==TrainerMode.VIper,"AMD menu choices: "+id);
+        var stock=Runtime.Plan(root,id,game,TrainerMode.Off,card,home);
+        var mod=Runtime.Plan(root,id,game,TrainerMode.VIper,card,home);
+        string copy=Path.ChangeExtension(game,".kim-zh.viper");
+        Check(mod.FileName==stock.FileName && mod.WorkingDirectory==stock.WorkingDirectory
+            && mod.Arguments==stock.Arguments.Replace(Runtime.Quote(game),Runtime.Quote(copy))
+            && mod.Arguments.Contains(Runtime.Quote(copy)),"AMD VIper must open the copy with the stock CLI: "+id);
+        foreach(string key in new[]{"VICTORY_GAME_DIR","VICTORY_HOME","VICTORY_DATA_DIR","VICTORY_CACHE_DIR","VICTORY_FIDELITYFX_DIR"})
+            Check(mod.EnvironmentVariables[key]==stock.EnvironmentVariables[key],"AMD VIper changed "+key+" on "+id);
+        Check(mod.EnvironmentVariables["PORTPILOT_SHVI"]==null && !mod.Arguments.Contains("--dlss"),"AMD VIper inherited NVIDIA options");
+        try{Runtime.Plan(root,id,game,TrainerMode.ScriptHook,card,home);throw new Exception("Unsupported AMD ScriptHook accepted");}
+        catch(ArgumentException){}
+    }
+
     static void CheckAmd(string root, string home, string temp) {
         const string id = Runtime.AmdProfile;
         var card = new Hardware { Vendor=0x1002, Gpu="AMD Radeon RX 7600", Video=8UL<<30, Ram=16UL<<30, Threads=12 };
         string game = Path.Combine(home, "我的 游戏 & 进度", "game_scarlett_master.exe");
-        Check(card.Recommended==Runtime.DexNom && Runtime.Modes(id).Length==1 && Runtime.Modes(id)[0]==TrainerMode.Off, "AMD catalogue");
+        Check(card.Recommended==Runtime.DexNom, "AMD catalogue");
         var plan = Runtime.Plan(root, id, game, TrainerMode.Off, card, home);
         string log = Runtime.NewLaunchLog(id, TrainerMode.Off, home, temp);
         Runtime.ApplyLaunchLog(plan, id, log);
@@ -67,9 +83,7 @@ internal static class LaunchLogTests {
             high["VICTORY_DISPLAY_MODE"]=="2560x1440" && high["VICTORY_PIPELINE_WORKERS"]=="6", "RX 9070 XT official preset");
         card.Gpu="AMD Radeon(TM) Graphics";Check(!card.SupportedRadeon,"Integrated Radeon must not select the RX preset");
         card.Vendor=0x10de;card.Gpu="NVIDIA GeForce RTX 5070 Ti";Check(card.Recommended==Runtime.NvidiaCurrent,"RTX should select 30.03");
-        foreach (var mod in new[]{TrainerMode.ScriptHook,TrainerMode.VIper}) {
-            try { Runtime.Plan(root,id,game,mod,card,home);throw new Exception("Unsupported AMD trainer was accepted"); } catch (ArgumentException) {}
-        }
+        CheckAmdViper(root,id,game,card,home);
         // The receipt uses the actual OS argument parser, without starting a GPU workload.
         string receipt=Path.Combine(home,"amd-warm-receipt.txt");
         plan.FileName=System.Reflection.Assembly.GetExecutingAssembly().Location;
@@ -92,7 +106,7 @@ internal static class LaunchLogTests {
                  && env["VICTORY_CACHE_DIR"]==Path.Combine(profile,"cache"),"Radeon project profiles must be isolated");
             string engine=plan.FileName;
             Runtime.ApplyLaunchLog(plan,id,null);
-            Check(engine==plan.FileName && Runtime.Modes(id).Length==1,"A missing log must retain the original Radeon runner");
+            Check(engine==plan.FileName,"A missing log must retain the original Radeon runner");
             if (id==Runtime.DexNom) {
                 Check(plan.Arguments=="run "+Runtime.Quote(game)+" --execute --console series-x"
                     && env["VICTORY_RAY_TRACING"]=="0","RayTime official preset");
@@ -106,10 +120,7 @@ internal static class LaunchLogTests {
                 Check(high["VICTORY_TEXTURE_KEEP_PERCENT"]==null && high["VICTORY_SUBMIT_FRAMES"]=="2"
                     && high["VICTORY_SEGMENT_TIGHT"]=="92","XEN balanced preset");
             }
-            foreach(var mode in new[]{TrainerMode.VIper,TrainerMode.ScriptHook}){
-                try{Runtime.Plan(root,id,game,mode,card,home);throw new Exception("Unsupported trainer enabled");}
-                catch(ArgumentException){}
-            }
+            CheckAmdViper(root,id,game,card,home);
         }
         Console.WriteLine("OK two ranked Radeon engines, independent saves, native presets and missing-log fallback");
     }

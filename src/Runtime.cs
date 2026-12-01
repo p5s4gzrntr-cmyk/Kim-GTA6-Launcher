@@ -32,7 +32,7 @@ internal static class Runtime {
     internal static readonly string Home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PortPilot");
     internal static TrainerMode[] Modes(string id){
         if(Release(id)==null)throw new ArgumentException("未知的运行版本。");
-        return IsNvidia(id) ? new[]{TrainerMode.Off,TrainerMode.ScriptHook,TrainerMode.VIper} : new[]{TrainerMode.Off};
+        return IsNvidia(id) ? new[]{TrainerMode.Off,TrainerMode.ScriptHook,TrainerMode.VIper} : new[]{TrainerMode.Off,TrainerMode.VIper};
     }
     internal static string PathUnder(string root,string entry){
         var path=Path.GetFullPath(Path.Combine(root,entry));
@@ -123,12 +123,13 @@ internal static class Runtime {
     }
     internal static ProcessStartInfo Plan(string root,string id,string game,TrainerMode mod,Hardware hw,string home,string scriptHookHome=null){
         if(!Modes(id).Contains(mod))throw new ArgumentException("此项目不支持所选菜单。");
-        string runner = mod==TrainerMode.Off ? (id==Xen?"RAZDA4A_XEN.exe":"victory.exe") : "victory-trainer.exe";
+        string runner = id==Xen ? "RAZDA4A_XEN.exe" : "victory.exe";
+        if(IsNvidia(id) && mod!=TrainerMode.Off)runner="victory-trainer.exe";
         var engine=PathUnder(root,id+"/"+runner);
         var dir=Path.GetDirectoryName(game);
         if(mod==TrainerMode.VIper)game=Path.ChangeExtension(game,".kim-zh.viper");
         string args="play "+Quote(game);
-        if(mod==TrainerMode.VIper)args+=" --series-s --dlss off --framegen 2 --fg-type dlss";
+        if(IsNvidia(id) && mod==TrainerMode.VIper)args+=" --series-s --dlss off --framegen 2 --fg-type dlss";
         var p=new ProcessStartInfo(engine,args){UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(engine)};
         var env=p.EnvironmentVariables;
         foreach(var key in env.Keys.Cast<string>().Where(k=>k.StartsWith("VICTORY_",StringComparison.OrdinalIgnoreCase)||k.StartsWith("PORTPILOT_",StringComparison.OrdinalIgnoreCase)||(id==AmdProfile && k.StartsWith("MIMALLOC_",StringComparison.OrdinalIgnoreCase))).ToArray())env.Remove(key);
@@ -162,7 +163,9 @@ internal static class Runtime {
         AppendLog(logFile,p.FileName+" "+p.Arguments);
         var release=Release(id);
         AppendLog(logFile,ProfileFor(id)+" "+release.Tag+" · "+release.Commit);
-        if(mod==TrainerMode.VIper)AppendLog(logFile,"VIper 从 F1 读取输出分辨率、DLSS 模式和 NVIDIA 帧生成倍数。");
+        if(mod==TrainerMode.VIper)AppendLog(logFile,IsNvidia(id)
+            ? "VIper 从 F1 读取输出分辨率、DLSS 模式和 NVIDIA 帧生成倍数。"
+            : "使用所选 AMD 运行器打开 VIper 游戏副本，进游戏后按 F4 打开中文菜单。");
         foreach(var key in new[]{"VICTORY_CACHE_DIR","VICTORY_DATA_DIR"})Directory.CreateDirectory(p.EnvironmentVariables[key]);
         if(mod==TrainerMode.VIper){
             var patcher=new ProcessStartInfo(Path.Combine(root,"VIper","portpilot-viper.exe"),"patch "+Quote(Path.GetFullPath(game))){
