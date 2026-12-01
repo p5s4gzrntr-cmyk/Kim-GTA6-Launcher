@@ -1,40 +1,34 @@
 # Kim-GTA6启动器
 
-Windows x64 的社区启动器。下载一个 EXE，即可根据显卡和显存获得运行项目推荐，手动切换项目，或带中文修改器启动已有的游戏。每个项目分别记住修改器选项。
+Windows x64 的社区启动器。一个 EXE 提供 VIctory-NVIDIA 的两个版本，可读取已有游戏与剧情存档，也可选用修改器。
 
 ## 下载和启动
 
 1. 在发布页下载 `Kim-GTA6-Launcher.exe`。[最新发布](https://github.com/p5s4gzrntr-cmyk/Kim-GTA6-Launcher/releases/latest)
 2. 在 Windows 11 x64 上运行启动器。需要支持所选运行项目的 DirectX 12 显卡、对应显卡驱动，以及自己准备的完整游戏目录。首次运行会将组件解压到 `%LOCALAPPDATA%\PortPilot\versions`。玩家无需安装 Rust、Python、Visual Studio 或 Windows SDK。
 3. 启动器会查找连接到电脑的磁盘。找不到时，点击「选文件夹」，或用「选 EXE」指定 `game_scarlett_master.exe`。游戏资源须保留原有目录结构。
-4. 保留「自动推荐」或手选运行项目，再选择修改器并点击「启动游戏」。首次进入某些项目需要预热着色器。启动失败时可在主界面点击「查看启动日志」。
+4. 选择 NVIDIA 版本和修改器，点击「启动游戏」。第一次运行可能需要预热着色器。启动失败时可在主界面点击「查看启动日志」。
 
-## 运行项目
+## NVIDIA 版本和修改器
 
-| 项目 | 选择依据 |
-| --- | --- |
-| VIctory-NVIDIA | 启动器对 GeForce RTX 的首选，可在游戏内使用 F1 图形菜单 |
-| Belobug | 对 Radeon RX 7900 XTX 和 RX 9070 XT 优先推荐此分支 |
-| DexNom | 对其余显存达到 20 GiB 的 Radeon 优先推荐此分支 |
-| Uilian | 其余约 7 至 16.5 GiB 显存的机器可从此分支开始 |
-| VIctory | 通用默认选项 |
-| Kelvaroq、hyphennn、XCL、El1xr、cool_fox | 可手动选择。XCL 的实玩与修改器兼容性仍属实验性 |
+| VIctory-NVIDIA | 关闭修改器 | 本机 ScriptHook VI · F4 | 中文 VIper · F4 | Buns Menu 0.4.8.5 · F8 |
+| --- | --- | --- | --- | --- |
+| 2026.11.28.03（默认） | ✓ | ✓ | ✓ | ✓ |
+| 2026.11.30.03 | ✓ | ✓ | ✓ | — |
 
-推荐依据是硬件匹配。帧率、画面和功能也受场景、驱动和缓存影响。本版内置的 NVIDIA 运行器对应上游 `v2026.11.29.01`。[上游版本清单](nvidia-upstream.json)
+两个版本共用 NVIDIA 的剧情存档和缓存，分别记住修改器选择。关闭修改器会运行对应上游发布的原版 EXE。F1 打开 NVIDIA 画质设置。[上游版本清单](nvidia-upstream.json)
 
 ## 修改器、画质与存档
 
 - **中文 VIper** 支持 F4 菜单。选择后会在游戏目录旁生成 `.kim-zh.viper` 副本，这个目录需要写入权限。载具菜单使用扩充过的中文字库。切换曼迪时会检查身体与服装资源；如果当前场景缺少所需部件，菜单会提示并保留当前角色。
-- **ScriptHook VI** 支持从本机导入兼容版本。第一次启动时选择含 `shvi_core.dll` 和 `plugins\trainer.asi` 的 `shvi` 文件夹。角色等功能还依赖所选修改器自带的、与游戏版本匹配的接口表。本机已有中文版本时可以沿用。
-- **El1xr** 提供分支内置的 F8 中文菜单。所有项目都可以选择关闭修改器后启动。
-- **DLSS 和帧生成** 由运行项目和硬件决定。VIctory-NVIDIA 的 F1 菜单可调整画质及帧生成。全新机器要使用 DLSS，可在首次解包后的 `VIctory-NVIDIA` 目录运行 `Get-NVIDIA-DLSS.cmd`，由上游脚本从 NVIDIA 下载 Streamline。部分设置在重启游戏后生效。hyphennn 搭配 VIper 时使用关闭 DLSS 和帧生成的兼容设置。
+- **ScriptHook VI** 从本机导入。第一次选择时，请指定包含 `shvi_core.dll` 和 `plugins\trainer.asi` 的 `shvi` 文件夹；角色等功能使用该菜单附带的游戏接口表。选择本地中文版本后按 F4 打开。
+- **Buns Menu** 在 28.03 的 NVIDIA 运行器内启动。进入剧情，在 **F8 → Wardrobe → Character** 用左右键选择人物，再点 **Become selected character** 尝试接管。选择生成人物只会把 NPC 放到场景中。手柄用 **LB + RB** 开菜单，方向键选择，**A** 确认。**Become nearest ped** 可以尝试切换到身边的 NPC。部分模型需要附近有已经载入的同模型人物。本次用 28.03 的剧情存档副本实测，F8 可以打开和收起。选择 Vicki 后，游戏仍由露西亚接受控制。[作者的版本说明](https://github.com/FaZeBuns/Leonida-Buns-Menu/tree/v0.4.8.5)
+- **DLSS 和帧生成** 由运行项目和硬件决定。VIctory-NVIDIA 的 F1 菜单可调整画质及帧生成。全新机器要使用 DLSS，可在首次解包后的 `VIctory-NVIDIA` 目录运行 `Get-NVIDIA-DLSS.cmd`，由上游脚本从 NVIDIA 下载 Streamline。部分设置在重启游戏后生效。
 - **自动读取存档** 会查找支持的格式，在完整的剧情存档中按游戏记录的保存时间选出最新一份。跨项目时若需要转换，启动器使用独立副本。当前运行项目和选中的槽位会记录在启动日志里。
-
-发布前在 Windows 11 x64 验证了十个运行器的命令行入口、29 种项目与菜单组合的启动参数、随包着色器编译器和存档回归用例。中文载具菜单与 NVIDIA 帧生成在 RTX 5070 Ti 上做过实机验证。其他显卡、分支和全新系统的完整剧情仍需实测。
 
 ## 从源码构建
 
-仓库中的 C# 源码生成启动器。相应版本 EXE 中带有十个运行项目、VIper 的对应源码、许可证和已编译组件。下列命令从 EXE 读取并校验内嵌 ZIP；提取步骤只读取文件，可在 Windows、Linux 或 macOS 上运行。
+仓库中的 C# 源码生成启动器。EXE 内含运行器、修改器、对应源码和许可证。下列命令从 EXE 读取并校验内嵌 ZIP；提取步骤只读取文件，可在 Windows、Linux 或 macOS 上运行。
 
 ```powershell
 python tools/build.py extract Kim-GTA6-Launcher.exe components.zip

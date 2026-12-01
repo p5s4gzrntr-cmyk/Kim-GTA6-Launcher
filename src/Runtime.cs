@@ -7,12 +7,25 @@ using System.Security.Cryptography;
 using System.Linq;
 using System.Text;
 using System.Threading;
-internal enum TrainerMode { Off, ScriptHook, VIper, El1xr }
+internal enum TrainerMode { Off=0, ScriptHook=1, VIper=2, Buns=4 }
+internal sealed class NvidiaRelease {
+    internal readonly string Project, Tag, Commit;
+    internal NvidiaRelease(string project,string tag,string commit){Project=project; Tag=tag; Commit=commit;}
+}
 internal static class Runtime {
-    internal static readonly string[] Projects={"VIctory-NVIDIA","Kelvaroq","DexNom","Uilian","hyphennn","VIctory","XCL","El1xr","cool_fox","Belobug"};
+    internal const string NvidiaProfile="VIctory-NVIDIA";
+    internal static readonly string[] Projects=Build.NvidiaReleases.Select(r=>r.Project).ToArray();
+    internal static NvidiaRelease Nvidia(string id){return Array.Find(Build.NvidiaReleases,r=>r.Project==id);}
+    internal static string ProjectName(string id){
+        var release=Nvidia(id);
+        return release==null?id:NvidiaProfile+" "+release.Tag.TrimStart('v');
+    }
     internal static readonly string Home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PortPilot");
-    internal static TrainerMode[] Modes(string id){return id=="El1xr"?new[]{TrainerMode.Off,TrainerMode.El1xr}:new[]{TrainerMode.Off,TrainerMode.ScriptHook,TrainerMode.VIper};}
-    internal static string Relative(string id){if(!Projects.Contains(id))throw new ArgumentException("未知项目");return id+"/"+(id=="Kelvaroq"?"kelvaroq.exe":id=="DexNom"?"victory-play.exe":id=="XCL"?"xcl.exe":"victory.exe");}
+    internal static TrainerMode[] Modes(string id){
+        if(Nvidia(id)==null)throw new ArgumentException("未知的 NVIDIA 版本。");
+        if(id==NvidiaProfile)return new[]{TrainerMode.Off,TrainerMode.ScriptHook,TrainerMode.VIper,TrainerMode.Buns};
+        return new[]{TrainerMode.Off,TrainerMode.ScriptHook,TrainerMode.VIper};
+    }
     internal static string PathUnder(string root,string entry){
         var path=Path.GetFullPath(Path.Combine(root,entry));
         if(!path.StartsWith(Path.GetFullPath(root)+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException(entry);
@@ -51,21 +64,35 @@ internal static class Runtime {
         }
     }
     internal static string Quote(string value){var s=new StringBuilder("\"");int slash=0;foreach(char c in value){if(c=='\\'){slash++;continue;}if(c=='"'){s.Append('\\',2*slash+1);s.Append(c);}else{s.Append('\\',slash);s.Append(c);}slash=0;}return s.Append('\\',2*slash).Append('"').ToString();}
-    internal static bool UsesViperProfile(string id,TrainerMode mod){
-        return mod==TrainerMode.VIper && (id=="VIctory-NVIDIA" || id=="hyphennn");
-    }
-    internal static string NewLaunchLog(string id,TrainerMode mode){
-        var dir=Path.Combine(Home,"profiles",id,"logs");
-        Directory.CreateDirectory(dir);
-        string name="PortPilot-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+"-"+Guid.NewGuid().ToString("N").Substring(0,8)+".log";
-        string file=Path.Combine(dir,name);
-        File.WriteAllText(file,"项目 "+id+"    修改器 "+mode+Environment.NewLine,new UTF8Encoding(true));
-        return file;
+    internal static string NewLaunchLog(string id,TrainerMode mode,string home,string tempRoot=null){
+        string name="PortPilot-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+"-"+Guid.NewGuid().ToString("N")+".log";
+        foreach(bool useTemp in new[]{false,true}){
+            try{
+                string root=useTemp ? Path.Combine(tempRoot ?? Path.GetTempPath(),"PortPilot") : home;
+                string dir=Path.Combine(root,"profiles",NvidiaProfile,"logs");
+                Directory.CreateDirectory(dir);
+                string file=Path.Combine(dir,name);
+                using(var stream=new FileStream(file,FileMode.CreateNew,FileAccess.Write,FileShare.Read))
+                using(var writer=new StreamWriter(stream,new UTF8Encoding(true)))
+                    writer.WriteLine("项目 "+id+"    修改器 "+mode);
+                return file;
+            }catch(IOException){} catch(UnauthorizedAccessException){} catch(System.Security.SecurityException){} catch(ArgumentException){}
+        }
+        return null;
     }
     internal static void AppendLog(string file,string message){
         if(String.IsNullOrEmpty(file))return;
         try { File.AppendAllText(file,DateTime.Now.ToString("HH:mm:ss")+"  "+message+Environment.NewLine); }
-        catch(IOException){} catch(UnauthorizedAccessException){}
+        catch(IOException){} catch(UnauthorizedAccessException){} catch(System.Security.SecurityException){}
+    }
+    internal static void ApplyLaunchLog(ProcessStartInfo start,string id,string log){
+        // The matching local host can also start with a redirected or unavailable log.
+        if(Nvidia(id)!=null && Path.GetFileName(start.FileName)=="victory.exe"){
+            string usual=Path.Combine(start.EnvironmentVariables["VICTORY_HOME"],"logs");
+            if(log==null || !String.Equals(Path.GetDirectoryName(log),usual,StringComparison.OrdinalIgnoreCase))
+                start.FileName=Path.Combine(Path.GetDirectoryName(start.FileName),"victory-trainer.exe");
+        }
+        start.EnvironmentVariables["PORTPILOT_LAUNCH_LOG"]=log ?? String.Empty;
     }
     internal static bool HasScriptHook(string home){
         if(String.IsNullOrWhiteSpace(home)||!Path.IsPathRooted(home))return false;
@@ -83,32 +110,27 @@ internal static class Runtime {
     }
     internal static ProcessStartInfo Plan(string root,string id,string game,TrainerMode mod,Hardware hw,string home,string scriptHookHome=null){
         if(!Modes(id).Contains(mod))throw new ArgumentException("此项目不支持所选菜单。");
-        var engine=PathUnder(root,Relative(id));var dir=Path.GetDirectoryName(game);
+        string runner="victory-trainer.exe";
+        if(mod==TrainerMode.Off)runner="victory.exe";
+        if(mod==TrainerMode.Buns)runner="victory-buns.exe";
+        var engine=PathUnder(root,id+"/"+runner);
+        var dir=Path.GetDirectoryName(game);
         if(mod==TrainerMode.VIper)game=Path.ChangeExtension(game,".kim-zh.viper");
-        string args=id=="XCL"?"run "+Quote(game):id=="Kelvaroq"?"play "+Quote(game):id=="DexNom"?"--no-rt "+Quote(game):id=="VIctory-NVIDIA"||id=="hyphennn"?"play "+Quote(game):"run "+Quote(game)+(id=="El1xr"?" --execute":" --execute --console series-s");
-        if(UsesViperProfile(id,mod))args+=" --series-s --dlss off";
-        if(id=="VIctory-NVIDIA" && mod==TrainerMode.VIper)args+=" --framegen 2 --fg-type dlss";
+        string args="play "+Quote(game);
+        if(mod==TrainerMode.VIper)args+=" --series-s --dlss off --framegen 2 --fg-type dlss";
         var p=new ProcessStartInfo(engine,args){UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(engine)};
         var env=p.EnvironmentVariables;
         foreach(var key in env.Keys.Cast<string>().Where(k=>k.StartsWith("VICTORY_",StringComparison.OrdinalIgnoreCase)||k.StartsWith("PORTPILOT_",StringComparison.OrdinalIgnoreCase)).ToArray())env.Remove(key);
         foreach(string key in new[]{"VICTORY_STREAMLINE_DIR","VICTORY_FIDELITYFX_DIR"}){
             string sdk=Environment.GetEnvironmentVariable(key);if(!String.IsNullOrEmpty(sdk)&&Path.IsPathRooted(sdk)&&Directory.Exists(sdk))env[key]=sdk;
         }
-        string dx=Path.Combine(root,"XCL");
+        string dx=Path.Combine(root,"dxc");
         env["PATH"]=Path.Combine(root,"crt")+";"+dx+";"+env["PATH"];
         env["VICTORY_DXIL"]=Path.Combine(dx,"dxil.dll");
         env["VICTORY_PC_DXC"]=Path.Combine(dx,"dxc.exe");
-        if(id=="XCL")env["XCL_DXC_DIR"]=Path.GetDirectoryName(engine);
-        string profile=Path.Combine(home,"profiles",id);
+        string profile=Path.Combine(home,"profiles",NvidiaProfile);
         env["VICTORY_HOME"]=profile;env["VICTORY_CACHE_DIR"]=Path.Combine(profile,"cache");env["VICTORY_DATA_DIR"]=Path.Combine(profile,"data");env["VICTORY_GAME_DIR"]=dir;
-        if(id=="Belobug")p.Arguments="run "+Quote(game)+" --execute";
-        if(id=="El1xr" || id=="cool_fox" || id=="Belobug"){
-            foreach(var line in File.ReadAllLines(Path.Combine(root,id,"profile.txt"))){int split=line.IndexOf('=');if(split>0 && line.StartsWith("VICTORY_",StringComparison.Ordinal))env[line.Substring(0,split)]=line.Substring(split+1);}
-        }
-        if(id=="El1xr"){
-            env["VICTORY_MOD_MENU_PLAYER"]="1";env["VICTORY_MOD_MENU"]=mod==TrainerMode.El1xr?"1":"0";env["VICTORY_SETTINGS_FILE"]=Path.Combine(profile,"settings.toml");
-        }
-        if(id=="Uilian" && hw.VramGiB>=7){env["VICTORY_CARD_BUFFERS_MB"]=hw.VramGiB>=15?"2048":"1024";env["VICTORY_TEXTURE_BUDGET_MB"]=hw.VramGiB>=15?"10240":"5120";}
+        if(mod==TrainerMode.Buns)env["PORTPILOT_BUNS28"]="1";
         if(mod==TrainerMode.ScriptHook){
             if(!HasScriptHook(scriptHookHome))throw new FileNotFoundException("请选择包含 shvi_core.dll 和 plugins\\trainer.asi 的本地 shvi 文件夹。");
             env["PORTPILOT_SHVI"]="1";env["PORTPILOT_PLUGIN_HOME"]=scriptHookHome;
@@ -118,15 +140,18 @@ internal static class Runtime {
     internal static Process Start(string root,string id,string game,TrainerMode mod,Hardware hw,string logFile,Action<string> selectedSave,string scriptHookHome){
         if(!File.Exists(game)||!Path.GetFileName(game).Equals("game_scarlett_master.exe",StringComparison.OrdinalIgnoreCase))throw new FileNotFoundException("请选择游戏目录中的 game_scarlett_master.exe。");
         var p=Plan(root,id,Path.GetFullPath(game),mod,hw,Home,scriptHookHome);
-        var save=SaveLibrary.Prepare(Home,id,Path.GetFullPath(game),p.EnvironmentVariables["VICTORY_DATA_DIR"],s=>AppendLog(logFile,s));
+        var save=SaveLibrary.Prepare(Home,NvidiaProfile,Path.GetFullPath(game),p.EnvironmentVariables["VICTORY_DATA_DIR"],s=>AppendLog(logFile,s));
         if(save!=null){
-            p.EnvironmentVariables[id=="XCL"?"XCL_DATA_ROOT":"VICTORY_DATA_DIR"]=save.Root;
+            p.EnvironmentVariables["VICTORY_DATA_DIR"]=save.Root;
             selectedSave(save.Summary);
         }
-        p.EnvironmentVariables["PORTPILOT_LAUNCH_LOG"]=logFile;
+        ApplyLaunchLog(p,id,logFile);
+        AppendLog(logFile,"启动器 "+Assembly.GetExecutingAssembly().GetName().Version.ToString(3)+"  ·  组件 "+Build.Id+"  ·  "+hw.Gpu);
         AppendLog(logFile,p.FileName+" "+p.Arguments);
-        if(id=="VIctory-NVIDIA")AppendLog(logFile,"VIctory-NVIDIA "+Build.NvidiaTag+" · "+Build.NvidiaCommit);
-        if(UsesViperProfile(id,mod))AppendLog(logFile,id=="VIctory-NVIDIA" ? "VIper 从 F1 读取输出分辨率、DLSS 模式和 NVIDIA 帧生成倍数。" : "VIper 使用 Series S 游戏自带缩放，帧生成关闭。");
+        var nvidia=Nvidia(id);
+        if(nvidia!=null)AppendLog(logFile,NvidiaProfile+" "+nvidia.Tag+" · "+nvidia.Commit);
+        if(mod==TrainerMode.VIper)AppendLog(logFile,"VIper 从 F1 读取输出分辨率、DLSS 模式和 NVIDIA 帧生成倍数。");
+        if(mod==TrainerMode.Buns)AppendLog(logFile,"NVIDIA 28.03 · Buns Menu "+Build.BunsVersion+" · F8 修改器，F1 画质。");
         foreach(var key in new[]{"VICTORY_CACHE_DIR","VICTORY_DATA_DIR"})Directory.CreateDirectory(p.EnvironmentVariables[key]);
         if(mod==TrainerMode.VIper){
             var patcher=new ProcessStartInfo(Path.Combine(root,"VIper","portpilot-viper.exe"),"patch "+Quote(Path.GetFullPath(game))){

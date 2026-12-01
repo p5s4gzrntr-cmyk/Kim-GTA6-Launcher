@@ -24,26 +24,11 @@ internal sealed class Hardware {
         }catch(ExternalException){}finally{if(factory!=IntPtr.Zero)Marshal.Release(factory);}
     }
     public double VramGiB{get{return Video/1073741824.0;}}
-    public string Recommended {
-        get {
-            if(Vendor==0x10de && Gpu.IndexOf("RTX",StringComparison.OrdinalIgnoreCase)>=0)return "VIctory-NVIDIA";
-            if(Vendor==0x1002 && (Gpu.IndexOf("7900 XTX",StringComparison.OrdinalIgnoreCase)>=0 ||
-                Gpu.IndexOf("9070 XT",StringComparison.OrdinalIgnoreCase)>=0))return "Belobug";
-            if(Vendor==0x1002 && VramGiB>=20)return "DexNom";
-            if(VramGiB>=7 && VramGiB<=16.5)return "Uilian";
-            return "VIctory";
-        }
-    }
+    public string Recommended { get { return Runtime.NvidiaProfile; } }
     public string Reason {
         get {
-            string reason;
-            switch(Recommended) {
-                case "VIctory-NVIDIA": reason="检测到 GeForce RTX，可使用此分支的 DLSS。";break;
-                case "Belobug": reason="Belobug 针对这款 Radeon 显卡做过优化或实测。";break;
-                case "DexNom": reason="检测到大显存 Radeon，可优先尝试此分支的 FSR 配置。";break;
-                case "Uilian": reason="此分支有按显存容量调整的资源预算。";break;
-                default: reason="使用通用后端作为起点，当前显卡的实玩表现需要实测。";break;
-            }
+            bool rtx=Vendor==0x10de && Gpu.IndexOf("RTX",StringComparison.OrdinalIgnoreCase)>=0;
+            string reason=rtx?"检测到 GeForce RTX，可在 F1 菜单调整 DLSS。":"当前可选 28.03 和 30.03。DLSS 需要支持它的 GeForce RTX 显卡。";
             return reason+(Ram>0 && Ram/1073741824.0<31?" 系统内存低于 32 GB，重场景可能出现换页。":"");
         }
     }

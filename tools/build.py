@@ -14,8 +14,14 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = ROOT / "components.lock.json"
-PROJECTS = ("VIctory-NVIDIA", "Kelvaroq", "DexNom", "Uilian", "hyphennn",
-            "VIctory", "XCL", "El1xr", "cool_fox", "Belobug")
+BUNS = json.loads((ROOT / "buns-upstream.json").read_text(encoding="utf-8"))
+NVIDIA = json.loads((ROOT / "nvidia-upstream.json").read_text(encoding="utf-8"))
+EXTRA_NVIDIA = NVIDIA.pop("additional_releases", {})
+NVIDIA_RELEASES = {"VIctory-NVIDIA": NVIDIA, **EXTRA_NVIDIA}
+PROJECTS = tuple(NVIDIA_RELEASES)
+SHARED_COMPONENTS = {"crt", "dxc", "licenses", "VIper", "sources"}
+MOD_SOURCES = {"VIper-0.2.8.zip", "VIper-PortPilot.zip"}
+BUNS_SOURCE = "VIctory-NVIDIA-28.03-Buns.zip"
 
 
 def sha(path):
@@ -32,6 +38,15 @@ def pack(folder, output):
     files = sorted((path.relative_to(folder).as_posix(), path)
                    for path in folder.rglob("*") if path.is_file())
     names = {name for name, _ in files}
+    extra_roots = {name.split("/", 1)[0] for name in names} - SHARED_COMPONENTS - set(PROJECTS) - {"files.sha256"}
+    if extra_roots:
+        raise ValueError(f"Unexpected project payload: {sorted(extra_roots)}")
+    required_sources = MOD_SOURCES | {BUNS_SOURCE}
+    for project in PROJECTS:
+        required_sources.update((project + ".zip", project + "-upstream.zip"))
+    sources = {name[8:] for name in names if name.startswith("sources/") and name.endswith(".zip")}
+    if sources != required_sources:
+        raise ValueError(f"Unexpected or missing corresponding source: {sorted(sources ^ required_sources)}")
     for project in PROJECTS:
         if "sources/" + project + ".zip" not in names:
             raise ValueError("Missing corresponding source for " + project)
@@ -79,23 +94,51 @@ def verify(exe, temp, csc, lock):
     home = temp / "test-profile"
     report = temp / "launch-plans.txt"
     subprocess.run([str(exe), "--verify", str(home), str(report)], check=True, timeout=300)
-    if len(report.read_text(encoding="utf-8-sig").splitlines()) != 32:
-        raise ValueError("Expected 29 launch plans and three hardware fields")
+    plans = report.read_text(encoding="utf-8-sig").splitlines()[3:]
+    modes = {project: ["Off", "ScriptHook", "VIper"] for project in PROJECTS}
+    modes[BUNS["nvidia_project"]].append("Buns")
+    expected = {f"{project} mod={mode}" for project, supported in modes.items() for mode in supported}
+    actual = {" ".join(line.split()[:2]) for line in plans}
+    if actual != expected or len(plans) != len(expected):
+        raise ValueError(f"Launch plans disagree with the catalogue: {actual ^ expected}")
     unpacked = home / "versions" / lock["manifest_id"]
     env = os.environ.copy()
-    env["PATH"] = os.pathsep.join(map(str, [unpacked / "crt", unpacked / "XCL",
+    env["PATH"] = os.pathsep.join(map(str, [unpacked / "crt", unpacked / "dxc",
                                            Path(os.environ["WINDIR"]) / "System32"]))
     for project in PROJECTS:
-        name = {"Kelvaroq": "kelvaroq.exe", "XCL": "xcl.exe"}.get(project, "victory.exe")
-        engine = unpacked / project / name
+        engine = unpacked / project / "victory.exe"
         run = subprocess.run([str(engine), "--help"], env=env, cwd=engine.parent,
                              capture_output=True, check=True, timeout=45)
         if len(run.stdout + run.stderr) < 50:
             raise ValueError(project + " returned no help")
+    for project, release in NVIDIA_RELEASES.items():
+        nvidia = unpacked / project
+        if sha(nvidia / "victory.exe") != release["official_exe_sha256"]:
+            raise ValueError(f"{project} does not contain the pinned official runner")
+        upstream = unpacked / "sources" / (project + "-upstream.zip")
+        if sha(upstream) != release["source_sha256"]:
+            raise ValueError(f"{project} upstream source archive differs from its pin")
+        trainer_host = nvidia / "victory-trainer.exe"
+        if sha(trainer_host) != release["trainer_exe_sha256"]:
+            raise ValueError(f"{project} does not contain its own trainer build")
+        subprocess.run([str(trainer_host), "--help"], env=env, cwd=nvidia,
+                       capture_output=True, check=True, timeout=45)
+        host = trainer_host.read_bytes()
+        if b"PORTPILOT_SHVI" not in host or b"VICTORY_PORTPILOT_VIPER" not in host:
+            raise ValueError(f"{project} trainer host lacks a required integration")
+    buns = unpacked / BUNS["nvidia_project"] / "victory-buns.exe"
+    if sha(buns) != BUNS["nvidia_host_sha256"] or sha(unpacked / "sources" / BUNS_SOURCE) != BUNS["nvidia_source_sha256"]:
+        raise ValueError("28.03 Buns runtime or corresponding source differs from the pin")
+    subprocess.run([str(buns), "--help"], env=env, cwd=buns.parent, capture_output=True, check=True, timeout=45)
+    image = buns.read_bytes()
+    if not all(token in image for token in (b"PORTPILOT_BUNS28", b"Become selected character", b"Become nearest ped", b"Restore original model")):
+        raise ValueError("The NVIDIA Buns host lacks its game menu")
+    if (unpacked / "shvi").exists():
+        raise ValueError("Public build must import external ScriptHook")
     shader = temp / "smoke.hlsl"
     result = temp / "smoke.dxil"
     shader.write_text("float4 main() : SV_Target { return float4(1,0,0,1); }", encoding="ascii")
-    subprocess.run([str(unpacked / "XCL/dxc.exe"), "-E", "main", "-T", "ps_6_6",
+    subprocess.run([str(unpacked / "dxc/dxc.exe"), "-E", "main", "-T", "ps_6_6",
                     "-Fo", str(result), str(shader)], cwd=temp, env=env, check=True)
     if result.read_bytes()[:4] != b"DXBC":
         raise ValueError("Invalid DXIL")
@@ -103,6 +146,12 @@ def verify(exe, temp, csc, lock):
     subprocess.run([str(csc), "/nologo", "/codepage:65001", "/out:" + str(test),
                     str(ROOT / "src/SaveLibrary.cs"), str(ROOT / "tests/SaveLibraryTests.cs")], check=True)
     subprocess.run([str(test), str(temp)], check=True, timeout=90)
+    log_test = temp / "LaunchLogTests.exe"
+    subprocess.run([str(csc), "/nologo", "/platform:x64", "/codepage:65001", "/out:" + str(log_test),
+                    "/r:System.IO.Compression.dll",
+                    *[str(ROOT / "src" / name) for name in ("Runtime.cs", "Hardware.cs", "SaveLibrary.cs", "CrashReport.cs")],
+                    str(temp / "Build.cs"), str(ROOT / "tests/LaunchLogTests.cs")], check=True)
+    subprocess.run([str(log_test), str(temp), str(unpacked)], check=True, timeout=90)
 
 
 def build(component, output, lock):
@@ -110,7 +159,6 @@ def build(component, output, lock):
         raise SystemExit("Building the Windows launcher requires Windows x64")
     if sha(component) != lock["sha256"]:
         raise ValueError("Component SHA-256 differs from components.lock.json")
-    origin = json.loads((ROOT / "nvidia-upstream.json").read_text(encoding="utf-8"))
     csc = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
     output.parent.mkdir(parents=True, exist_ok=True)
     # The legacy save tree can exceed MAX_PATH even when the build path is short.
@@ -119,9 +167,16 @@ def build(component, output, lock):
     with tempfile.TemporaryDirectory(dir=extended) as name:
         temp = output.parent / Path(name).name
         metadata = temp / "Build.cs"
-        metadata.write_text('internal static class Build { internal const string Id="%s", '
-                            'NvidiaTag="%s", NvidiaCommit="%s"; }' %
-                            (lock["manifest_id"], origin["release"], origin["commit"]), encoding="utf-8")
+        entries = [
+            "new NvidiaRelease(%s, %s, %s)" % tuple(json.dumps(value) for value in
+                (project, release["release"], release["commit"]))
+            for project, release in NVIDIA_RELEASES.items()
+        ]
+        metadata.write_text(
+            'internal static class Build { internal const string Id="' + lock["manifest_id"] +
+            '"; internal const string BunsVersion="' + BUNS["release"].lstrip("v") +
+            '"; internal static readonly NvidiaRelease[] NvidiaReleases = {\n    ' +
+            ',\n    '.join(entries) + '\n}; }\n', encoding="utf-8")
         binary = temp / "Kim-GTA6-Launcher.exe"
         src = ROOT / "src"
         subprocess.run([str(csc), "/nologo", "/target:winexe", "/platform:x64", "/optimize+",
@@ -130,7 +185,8 @@ def build(component, output, lock):
                         "/win32manifest:" + str(src / "app.manifest"),
                         "/resource:" + str(component) + ",payload.zip",
                         "/r:System.IO.Compression.dll", "/r:System.Windows.Forms.dll",
-                        "/r:System.Drawing.dll", *map(str, sorted(src.glob("*.cs"))), str(metadata)], check=True)
+                        "/r:System.Drawing.dll",
+                        *map(str, sorted(src.glob("*.cs"))), str(metadata)], check=True)
         verify(binary, temp, csc, lock)
         os.replace(binary, output)
     print("Verified", output.name, sha(output))

@@ -11,7 +11,7 @@ using Microsoft.Win32;
 [assembly:System.Reflection.AssemblyTitle("Kim-GTA6启动器")]
 [assembly:System.Reflection.AssemblyDescription("游戏项目选择与启动")]
 [assembly:System.Reflection.AssemblyProduct("Kim-GTA6启动器")]
-[assembly:System.Reflection.AssemblyVersion("1.1.1.0")]
+[assembly:System.Reflection.AssemblyVersion("1.2.0.0")]
 internal sealed class Launcher : Form {
     readonly Hardware hw=new Hardware();readonly ComboBox projects=new ComboBox();readonly ComboBox game=new ComboBox();int searchId;
     readonly ComboBox trainer=new ComboBox();readonly Label status=new Label();readonly Button launch=new Button();
@@ -24,9 +24,9 @@ internal sealed class Launcher : Form {
         Text="Kim-GTA6启动器";Font=new Font("Microsoft YaHei UI",10);AutoScaleMode=AutoScaleMode.Dpi;
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         BackColor=Color.FromArgb(22,28,35);ForeColor=Color.White;ClientSize=new Size(660,424);MinimumSize=new Size(655,460);StartPosition=FormStartPosition.CenterScreen;
-        var pane=new TableLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(26,16,26,20),ColumnCount=2,RowCount=11};
+        var pane=new TableLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(26,16,26,20),ColumnCount=2,RowCount=10};
         pane.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));pane.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,164));
-        foreach(int h in new[]{48,30,48,30,38,30,38,40,30,44})pane.RowStyles.Add(new RowStyle(SizeType.Absolute,h));pane.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+        foreach(int h in new[]{48,30,48,30,38,30,38,40,30,44})pane.RowStyles.Add(new RowStyle(SizeType.Absolute,h));
         Controls.Add(pane);Action<Control,int> full=(c,row)=>{pane.Controls.Add(c,0,row);pane.SetColumnSpan(c,2);};
         full(TextLine(Text,24,true),0);
         full(TextLine(hw.Gpu+"   ·   "+hw.VramGiB.ToString("0.#")+" GiB 显存    /    "+(hw.Ram/1073741824.0).ToString("0")+" GiB 内存",10,false),1);
@@ -41,8 +41,8 @@ internal sealed class Launcher : Form {
         directory.Click+=async delegate{searchId++;using(var dlg=new FolderBrowserDialog{Description="选择游戏本体所在的文件夹，也可以选择它的上一级",ShowNewFolderButton=false}){
             if(dlg.ShowDialog(this)==DialogResult.OK)await FindGame(dlg.SelectedPath);
         }};
-        full(TextLine("运行项目",10,true),5);projects.Dock=DockStyle.Fill;projects.DropDownStyle=ComboBoxStyle.DropDownList;projects.FlatStyle=FlatStyle.Flat;projects.BackColor=Color.FromArgb(43,54,66);projects.ForeColor=Color.White;projects.Items.Add("自动推荐   ·   "+hw.Recommended);
-        projects.Items.AddRange(Runtime.Projects);full(projects,6);
+        full(TextLine("NVIDIA 运行版本",10,true),5);projects.Dock=DockStyle.Fill;projects.DropDownStyle=ComboBoxStyle.DropDownList;projects.FlatStyle=FlatStyle.Flat;projects.BackColor=Color.FromArgb(43,54,66);projects.ForeColor=Color.White;projects.Items.Add("默认版本   ·   "+Runtime.ProjectName(hw.Recommended));
+        projects.Items.AddRange(Runtime.Projects.Select(Runtime.ProjectName).ToArray());full(projects,6);
         trainer.DropDownStyle=ComboBoxStyle.DropDownList;trainer.FlatStyle=FlatStyle.Flat;trainer.BackColor=Color.FromArgb(43,54,66);trainer.ForeColor=Color.White;
         trainer.Dock=DockStyle.Fill;full(trainer,7);
         var feedback=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,Margin=Padding.Empty};
@@ -57,7 +57,12 @@ internal sealed class Launcher : Form {
         using(var k=Registry.CurrentUser.OpenSubKey(@"Software\PortPilot")){
             if(k!=null)scriptHookHome=Convert.ToString(k.GetValue("ScriptHookFolder",""));
             if(k!=null){game.Text=Convert.ToString(k.GetValue("Game",""));foreach(string id in Runtime.Projects){int mode;int.TryParse(Convert.ToString(k.GetValue("Mod-"+id,"0")),out mode);mods[id]=Enum.IsDefined(typeof(TrainerMode),mode)?(TrainerMode)mode:TrainerMode.Off;}}
-            int selection=k==null?0:Array.IndexOf(Runtime.Projects,Convert.ToString(k.GetValue("Project","")))+1;projects.SelectedIndex=selection;
+            string project=k==null ? "" : Convert.ToString(k.GetValue("Project",""));
+            if(project=="Buns-Menu"){
+                project=Runtime.NvidiaProfile;
+                mods[project]=TrainerMode.Buns;
+            }
+            projects.SelectedIndex=Array.IndexOf(Runtime.Projects,project)+1;
         }
         Shown+=async delegate{if(!GameLocation.IsGame(game.Text))await FindGame(null);};
         projects.SelectedIndexChanged+=delegate{RefreshProject();};
@@ -69,18 +74,19 @@ internal sealed class Launcher : Form {
             if(!GameLocation.IsGame(entered)){status.Text="请选择一份游戏本体，或点击「选文件夹」。";return;}
             searchId++;
             var id=Selected;var useMod=Runtime.Modes(Selected)[trainer.SelectedIndex];var path=entered;
-            if(useMod==TrainerMode.ScriptHook && !ChooseScriptHook())return;
             int attempt=++launchNumber;
             string log=null, saveSummary=null;
             try{
                 launch.Enabled=false;status.Text="正在准备 "+id+" …";
-                log=Runtime.NewLaunchLog(id,useMod);currentLog=log;openLog.Visible=true;
+                log=Runtime.NewLaunchLog(id,useMod,Runtime.Home);currentLog=log;openLog.Visible=log!=null;
                 string root=await Task.Run(()=>Runtime.Prepare(Runtime.Home));
+                if(useMod==TrainerMode.ScriptHook && !ChooseScriptHook())return;
+                DateTime startedUtc=DateTime.UtcNow;
                 using(var proc=await Task.Run(()=>Runtime.Start(root,id,path,useMod,hw,log,s=>saveSummary=s,scriptHookHome))){
                     SaveSettings();
                     if(IsDisposed||Disposing)return;
                     status.Text=id+" 正在启动…"+(saveSummary==null?"":"  ·  "+saveSummary);launch.Enabled=true;
-                    await WatchGame(proc,id,log,attempt,saveSummary);
+                    await WatchGame(proc,id,log,attempt,saveSummary,startedUtc);
                 }
             }catch(Exception ex){
                 Runtime.AppendLog(log,ex.Message);
@@ -89,7 +95,7 @@ internal sealed class Launcher : Form {
         };
         FormClosed+=delegate{SaveSettings();};
     }
-    async Task WatchGame(Process proc,string id,string log,int attempt,string saveSummary){
+    async Task WatchGame(Process proc,string id,string log,int attempt,string saveSummary,DateTime startedUtc){
         bool sawWindow=false;
         Runtime.AppendLog(log,"运行器进程 "+proc.Id);
         while(!proc.HasExited){
@@ -109,7 +115,13 @@ internal sealed class Launcher : Form {
         string number=code<0?"0x"+unchecked((uint)code).ToString("X8"):code.ToString();
         Runtime.AppendLog(log,"进程 "+proc.Id+" 已结束，退出码 "+number);
         if(attempt==launchNumber && !IsDisposed && !Disposing){
-            status.Text=code==0?id+" 启动进程已结束":id+" 运行失败，退出码 "+number+" · 详见日志";
+            status.Text=code==0?id+" 启动进程已结束":id+(code==CrashReport.AccessViolation?" 内存访问异常 ":" 运行失败，退出码 ")+number+(log==null?"":" · 详见日志");
+        }
+        if(code==CrashReport.AccessViolation && log!=null){
+            Runtime.AppendLog(log,"运行器发生内存访问异常，正在匹配 Windows 崩溃记录。");
+            int pid=proc.Id;
+            string exe=proc.StartInfo.FileName;
+            await Task.Run(()=>CrashReport.Append(log,pid,exe,startedUtc));
         }
     }
     async Task FindGame(string folder){
@@ -133,16 +145,25 @@ internal sealed class Launcher : Form {
         using(var k=Registry.CurrentUser.CreateSubKey(@"Software\PortPilot"))k.SetValue("ScriptHookFolder",scriptHookHome);
         return true;
     }
-    static readonly string[] ModNames={"修改器关闭","ScriptHook VI（从本机导入）   ·   F4","VIper 0.2.8 中文菜单   ·   F4","El1xr 原生中文菜单   ·   F8"};
+    static string ModeName(TrainerMode mode){
+        switch(mode){
+            case TrainerMode.ScriptHook:return "ScriptHook VI   ·   F4   ·   从本机导入";
+            case TrainerMode.VIper:return "VIper 0.2.8 中文菜单   ·   F4";
+            case TrainerMode.Buns:return "Buns Menu "+Build.BunsVersion+"   ·   F8 换模";
+            default:return "修改器关闭";
+        }
+    }
     void RefreshProject(){
         TrainerMode saved;mods.TryGetValue(Selected,out saved);var available=Runtime.Modes(Selected);
-        trainer.Items.Clear();foreach(var mode in available)trainer.Items.Add(ModNames[(int)mode]);
+        trainer.Items.Clear();foreach(var mode in available)trainer.Items.Add(ModeName(mode));
         trainer.SelectedIndex=Math.Max(0,Array.IndexOf(available,saved));ShowMode();
     }
-    void ShowMode(){status.Text=Selected=="XCL"?"XCL 属于实验性后端，实玩场景与菜单兼容性有待验证。":
-        trainer.SelectedIndex==2 && Selected=="VIctory-NVIDIA"?"NVIDIA "+Build.NvidiaTag+" · F4 修改器 · F1 画质和帧生成":
-        trainer.SelectedIndex==2 && Runtime.UsesViperProfile(Selected,TrainerMode.VIper)?"VIper 兼容模式 · Series S · DLSS 和帧生成关闭":
-        trainer.SelectedIndex==2?"F4 打开 VIper 菜单":"修改器选择按项目保存。";}
+    void ShowMode(){
+        if(trainer.SelectedIndex<0)return;
+        var mode=Runtime.Modes(Selected)[trainer.SelectedIndex];
+        status.Text=mode==TrainerMode.Buns?"F8 或 LB + RB 打开 Buns · Wardrobe 换模 · F1 调整 NVIDIA 画质":
+            "NVIDIA "+Runtime.Nvidia(Selected).Tag+(mode==TrainerMode.Off?" · 修改器关闭":" · F4 打开修改器")+" · F1 调整画质";
+    }
     void SaveSettings(){using(var k=Registry.CurrentUser.CreateSubKey(@"Software\PortPilot")){k.SetValue("Game",game.Text);k.SetValue("Project",projects.SelectedIndex==0?"":Selected);foreach(var pair in mods)k.SetValue("Mod-"+pair.Key,((int)pair.Value).ToString());}}
     static void Style(Button b,bool accent){b.FlatStyle=FlatStyle.Flat;b.FlatAppearance.BorderSize=0;b.BackColor=accent?Color.FromArgb(132,223,204):Color.FromArgb(57,70,84);b.ForeColor=accent?Color.FromArgb(15,44,40):Color.White;}
     [STAThread] public static int Main(string[] args){
@@ -156,17 +177,28 @@ internal sealed class Launcher : Form {
             if(Runtime.HasScriptHook(fixture))throw new InvalidDataException("Incomplete ScriptHook accepted");
             File.WriteAllBytes(Path.Combine(shvi,"plugins","trainer.asi"),new byte[0]);
             if(Runtime.ResolveScriptHook(shvi)!=fixture || Runtime.ResolveScriptHook(fixture)!=fixture)throw new InvalidDataException("ScriptHook folder");
+            if(Runtime.HasScriptHook(root))throw new InvalidDataException("Public package contains a bundled ScriptHook");
+            try{
+                Runtime.Plan(root,"VIctory-NVIDIA",@"C:\示例 游戏\game_scarlett_master.exe",TrainerMode.ScriptHook,hw,args[1]);
+                throw new InvalidDataException("Missing external ScriptHook was accepted");
+            }catch(FileNotFoundException){}
             foreach(var id in Runtime.Projects){foreach(TrainerMode mode in Runtime.Modes(id)){bool on=mode==TrainerMode.ScriptHook;
                 var p=Runtime.Plan(root,id,@"C:\示例 游戏\game_scarlett_master.exe",mode,hw,args[1],fixture);
                 if(!File.Exists(p.FileName)||(p.EnvironmentVariables["PORTPILOT_SHVI"]=="1")!=on ||
                     (p.EnvironmentVariables["PORTPILOT_PLUGIN_HOME"]!=null)!=on)throw new InvalidDataException(id);
-                string relative=id=="Kelvaroq"?"Kelvaroq/native/kelvaroq-engine.exe":id=="DexNom"?"DexNom/victory.exe":Runtime.Relative(id);
-                if(!File.Exists(Runtime.PathUnder(root,relative)))throw new FileNotFoundException(relative);
                 if(on && p.EnvironmentVariables["PORTPILOT_PLUGIN_HOME"]!=fixture)throw new InvalidDataException("External ScriptHook path");
-                if(mode==TrainerMode.VIper && (!File.Exists(Path.Combine(root,"VIper","portpilot-viper.exe")) || !p.Arguments.Contains(".viper")))throw new InvalidDataException("VIper "+id);
-                if(id=="El1xr" && (p.EnvironmentVariables["VICTORY_MOD_MENU"]=="1")!=(mode==TrainerMode.El1xr))throw new InvalidDataException("F8 mode");
-                if(p.Arguments.Contains("--series-s --dlss off")!=Runtime.UsesViperProfile(id,mode))throw new InvalidDataException("VIper 图形配置："+id);
-                if(p.Arguments.Contains("--framegen 2 --fg-type dlss")!=(mode==TrainerMode.VIper && id=="VIctory-NVIDIA"))throw new InvalidDataException("NVIDIA 帧生成配置："+id);
+                var runner=mode==TrainerMode.Off?"victory.exe":mode==TrainerMode.Buns?"victory-buns.exe":"victory-trainer.exe";
+                if(p.FileName!=Path.Combine(root,id,runner) || !p.Arguments.StartsWith("play ") ||
+                   p.EnvironmentVariables["VICTORY_HOME"]!=Path.Combine(args[1],"profiles",Runtime.NvidiaProfile))
+                    throw new InvalidDataException(id+" runner or save profile selection");
+                if((p.EnvironmentVariables["PORTPILOT_BUNS28"]=="1")!=(mode==TrainerMode.Buns) ||
+                   (mode==TrainerMode.Buns && id!=Runtime.NvidiaProfile))
+                    throw new InvalidDataException("Buns requires the NVIDIA 28.03 runner");
+                bool viper=mode==TrainerMode.VIper;
+                if(p.Arguments.Contains(".kim-zh.viper")!=viper ||
+                   p.Arguments.Contains("--series-s --dlss off --framegen 2 --fg-type dlss")!=viper ||
+                   !File.Exists(Path.Combine(root,"VIper","portpilot-viper.exe")))
+                    throw new InvalidDataException("VIper selection: "+id);
                 lines.Add(id+" mod="+mode+" "+Path.GetFileName(p.FileName)+" "+p.Arguments);
             }}File.WriteAllLines(args[2],lines,Encoding.UTF8);return 0;
             }finally{Directory.Delete(fixture,true);}

@@ -1,0 +1,16 @@
+{
+  "repository": "https://github.com/FaZeBuns/Leonida-Buns-Menu",
+  "release": "v0.4.8.5",
+  "commit": "d6ff94292a8107a0828dd0c8ecdb99bb340bbe78",
+  "release_zip_sha256": "c7ca30f0f845dcd92546dd309e39da44c3c15e94c4c76df6ed28caac2a1287af",
+  "source_sha256": "52be02d3c6f1f832e7e1ac179257cbd1219cc4e169aa4fed0b071ac7cbfe18a3",
+  "files": {
+    "runtime/victory.exe": "14f2f8281c0fbee1f8cb61264cca68799b1d0fd53597f6c2f07d82ad63dd0de4",
+    "BunsMod.exe": "7011558b97c107d24cba6bdf109d9d1aa4a18592d1f7a4c929118638aaa21153",
+    "runtime/D3D12/D3D12Core.dll": "70a6d47d335b4a15180544c01a35b84474522a369dc582d85fe057313a3aeaa0",
+    "runtime/D3D12/D3D12-LICENSE.txt": "c30b054818f141f016901bbb6260069bed3bdb0ee30bbad52f389258ec1a50af"
+  },
+  "nvidia_project": "VIctory-NVIDIA",
+  "nvidia_host_sha256": "af5fcdfdcc00285751bb6ce3ea6aaf0060db218b98f0995d1287a2933e7a40e8",
+  "nvidia_source_sha256": "d3ec38d85208d7605b0f7ffe30d79a6d9aff9888e7505ba84d49283eb9568a34"
+}
