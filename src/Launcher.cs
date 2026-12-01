@@ -11,7 +11,7 @@ using Microsoft.Win32;
 [assembly:System.Reflection.AssemblyTitle("Kim-GTA6启动器")]
 [assembly:System.Reflection.AssemblyDescription("游戏项目选择与启动")]
 [assembly:System.Reflection.AssemblyProduct("Kim-GTA6启动器")]
-[assembly:System.Reflection.AssemblyVersion("1.3.0.0")]
+[assembly:System.Reflection.AssemblyVersion("1.4.0.0")]
 internal sealed class Launcher : Form {
     readonly Hardware hw=new Hardware();readonly ComboBox projects=new ComboBox();readonly ComboBox game=new ComboBox();int searchId;
     readonly ComboBox trainer=new ComboBox();readonly Label status=new Label();readonly Button launch=new Button();
@@ -41,7 +41,11 @@ internal sealed class Launcher : Form {
         directory.Click+=async delegate{searchId++;using(var dlg=new FolderBrowserDialog{Description="选择游戏本体所在的文件夹，也可以选择它的上一级",ShowNewFolderButton=false}){
             if(dlg.ShowDialog(this)==DialogResult.OK)await FindGame(dlg.SelectedPath);
         }};
-        full(TextLine("运行项目",10,true),5);projects.Dock=DockStyle.Fill;projects.DropDownStyle=ComboBoxStyle.DropDownList;projects.FlatStyle=FlatStyle.Flat;projects.BackColor=Color.FromArgb(43,54,66);projects.ForeColor=Color.White;projects.Items.Add("自动推荐   ·   "+Runtime.ProjectName(hw.Recommended));
+        pane.Controls.Add(TextLine("运行项目",10,true),0,5);
+        var mandy=new LinkLabel{Text="曼迪换装…",AutoSize=true,Anchor=AnchorStyles.Right,LinkColor=Color.PaleTurquoise};
+        mandy.LinkClicked+=delegate{using(var dialog=new MandyDialog())dialog.ShowDialog(this);};
+        pane.Controls.Add(mandy,1,5);
+        projects.Dock=DockStyle.Fill;projects.DropDownStyle=ComboBoxStyle.DropDownList;projects.FlatStyle=FlatStyle.Flat;projects.BackColor=Color.FromArgb(43,54,66);projects.ForeColor=Color.White;projects.Items.Add("自动推荐   ·   "+Runtime.ProjectName(hw.Recommended));
         projects.Items.AddRange(Runtime.Projects.Select(Runtime.ProjectName).ToArray());full(projects,6);
         trainer.DropDownStyle=ComboBoxStyle.DropDownList;trainer.FlatStyle=FlatStyle.Flat;trainer.BackColor=Color.FromArgb(43,54,66);trainer.ForeColor=Color.White;
         trainer.Dock=DockStyle.Fill;full(trainer,7);
@@ -60,7 +64,7 @@ internal sealed class Launcher : Form {
             string project=k==null ? "" : Convert.ToString(k.GetValue("Project",""));
             if(project=="Buns-Menu"){
                 project=Runtime.NvidiaProfile;
-                mods[project]=TrainerMode.Buns;
+                mods[project]=TrainerMode.Off;
             }
             projects.SelectedIndex=Array.IndexOf(Runtime.Projects,project)+1;
         }
@@ -147,9 +151,8 @@ internal sealed class Launcher : Form {
     }
     static string ModeName(TrainerMode mode){
         switch(mode){
-            case TrainerMode.ScriptHook:return "ScriptHook VI   ·   F4   ·   从本机导入";
+            case TrainerMode.ScriptHook:return "ScriptHook VI   ·   F4   ·   导入本地中文菜单";
             case TrainerMode.VIper:return "VIper 0.2.8 中文菜单   ·   F4";
-            case TrainerMode.Buns:return "Buns Menu "+Build.BunsVersion+"   ·   F8 换模";
             default:return "修改器关闭";
         }
     }
@@ -166,8 +169,9 @@ internal sealed class Launcher : Form {
             status.Text=hw.SupportedRadeon?"AMD 原版 · 首次启动会预热着色器 · F3 查看帧率":"AMD 原版面向 Radeon RX 6000、7000 和 9000 系列显卡";
             return;
         }
-        status.Text=mode==TrainerMode.Buns?"F8 或 LB + RB 打开 Buns · Wardrobe 换模 · F1 调整 NVIDIA 画质":
-            "NVIDIA "+Runtime.Release(Selected).Tag+(mode==TrainerMode.Off?" · 修改器关闭":" · F4 打开修改器")+" · F1 调整画质";
+        if(Selected==Runtime.DexNom){status.Text="DexNom RayTime · Series X · 默认关闭光线追踪";return;}
+        if(Selected==Runtime.Xen){status.Text="RAZDA4A XEN · Series S · 8 GB 显存使用低显存预设 · F3 查看帧率";return;}
+        status.Text="NVIDIA "+Runtime.Release(Selected).Tag+(mode==TrainerMode.Off?" · 修改器关闭":" · F4 打开修改器")+" · F1 调整画质";
     }
     void SaveSettings(){using(var k=Registry.CurrentUser.CreateSubKey(@"Software\PortPilot")){k.SetValue("Game",game.Text);k.SetValue("Project",projects.SelectedIndex==0?"":Selected);foreach(var pair in mods)k.SetValue("Mod-"+pair.Key,((int)pair.Value).ToString());}}
     static void Style(Button b,bool accent){b.FlatStyle=FlatStyle.Flat;b.FlatAppearance.BorderSize=0;b.BackColor=accent?Color.FromArgb(132,223,204):Color.FromArgb(57,70,84);b.ForeColor=accent?Color.FromArgb(15,44,40):Color.White;}
@@ -187,18 +191,34 @@ internal sealed class Launcher : Form {
                 Runtime.Plan(root,"VIctory-NVIDIA",@"C:\示例 游戏\game_scarlett_master.exe",TrainerMode.ScriptHook,hw,args[1]);
                 throw new InvalidDataException("Missing external ScriptHook was accepted");
             }catch(FileNotFoundException){}
+            string exported=Path.Combine(fixture,MandyRuntime.Source);
+            File.WriteAllText(exported,"replace this test file");
+            MandyRuntime.ExportSource(exported);
+            if(!File.ReadAllBytes(exported).SequenceEqual(File.ReadAllBytes(MandyRuntime.SourcePath(root))))
+                throw new InvalidDataException("Project Mandy source export differs from the original");
+            if(MandyRuntime.StartedProcessId(@"{""ok"":true,""result"":{""pid"":123}}")!=123)
+                throw new InvalidDataException("Project Mandy launch result");
+            bool refused=false;
+            try{MandyRuntime.StartedProcessId(@"{""ok"":false,""error"":""fixture""}");}catch(InvalidDataException){refused=true;}
+            if(!refused)throw new InvalidDataException("Project Mandy reported a successful start on an error");
+            string mandy=MandyRuntime.BundledCheckout(root,args[1]);
+            if(!MandyRuntime.HasEntry(mandy) || MandyRuntime.BundledCheckout(root,args[1])!=mandy ||
+               MandyRuntime.CheckProfile(Path.Combine(fixture,"missing.json"))==null)
+                throw new InvalidDataException("Project Mandy source or missing-environment check failed");
+            string badProfile=Path.Combine(fixture,"wrong.json");
+            File.WriteAllText(badProfile,"{}");
+            if(MandyRuntime.CheckProfile(badProfile)==null || !MandyRuntime.UsesStockLayout(MandyRuntime.ProfileDefault))
+                throw new InvalidDataException("Project Mandy accepted an incomplete profile");
             foreach(var id in Runtime.Projects){foreach(TrainerMode mode in Runtime.Modes(id)){bool on=mode==TrainerMode.ScriptHook;
                 var p=Runtime.Plan(root,id,@"C:\示例 游戏\game_scarlett_master.exe",mode,hw,args[1],fixture);
                 if(!File.Exists(p.FileName)||(p.EnvironmentVariables["PORTPILOT_SHVI"]=="1")!=on ||
                     (p.EnvironmentVariables["PORTPILOT_PLUGIN_HOME"]!=null)!=on)throw new InvalidDataException(id);
                 if(on && p.EnvironmentVariables["PORTPILOT_PLUGIN_HOME"]!=fixture)throw new InvalidDataException("External ScriptHook path");
-                var runner=mode==TrainerMode.Off?"victory.exe":mode==TrainerMode.Buns?"victory-buns.exe":"victory-trainer.exe";
-                if(p.FileName!=Path.Combine(root,id,runner) || !p.Arguments.StartsWith(id==Runtime.AmdProfile?"run --console series-s ":"play ",StringComparison.Ordinal) ||
+                var runner = mode!=TrainerMode.Off ? "victory-trainer.exe" : id==Runtime.Xen ? "RAZDA4A_XEN.exe" : "victory.exe";
+                string prefix = Runtime.IsNvidia(id) ? "play " : id==Runtime.DexNom ? "run " : "run --console series-s ";
+                if(p.FileName!=Path.Combine(root,id,runner) || !p.Arguments.StartsWith(prefix,StringComparison.Ordinal) ||
                    p.EnvironmentVariables["VICTORY_HOME"]!=Path.Combine(args[1],"profiles",Runtime.ProfileFor(id)))
                     throw new InvalidDataException(id+" runner or save profile selection");
-                if((p.EnvironmentVariables["PORTPILOT_BUNS28"]=="1")!=(mode==TrainerMode.Buns) ||
-                   (mode==TrainerMode.Buns && id!=Runtime.NvidiaProfile))
-                    throw new InvalidDataException("Buns requires the NVIDIA 28.03 runner");
                 bool viper=mode==TrainerMode.VIper;
                 if(p.Arguments.Contains(".kim-zh.viper")!=viper ||
                    p.Arguments.Contains("--series-s --dlss off --framegen 2 --fg-type dlss")!=viper ||

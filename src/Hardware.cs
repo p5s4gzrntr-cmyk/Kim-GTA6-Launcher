@@ -29,16 +29,15 @@ internal sealed class Hardware {
         get { return Vendor==0x1002 && System.Text.RegularExpressions.Regex.IsMatch(Gpu,@"\bRX\s*[679]\d{3}(?!\d)",
                     System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant); }
     }
-    public string Recommended { get { return SupportedRadeon ? Runtime.AmdProfile : Runtime.NvidiaProfile; } }
+    public string Recommended { get { return Vendor==0x1002 ? Runtime.DexNom : Runtime.NvidiaCurrent; } }
     public string Reason {
         get {
             bool rtx=Vendor==0x10de && Gpu.IndexOf("RTX",StringComparison.OrdinalIgnoreCase)>=0;
             string reason;
-            if(SupportedRadeon){
-                reason="检测到 Radeon RX，推荐 VIctory-AMD，按显存选择画质。";
-                if(Video>0 && Math.Round(VramGiB)<8)reason+=" 此版本要求至少 8 GB 显存。";
+            if(Vendor==0x1002){
+                reason="检测到 AMD 显卡，默认选择 DexNom RayTime，可手动切换其他 AMD 项目。";
             }else if(rtx){
-                reason="检测到 GeForce RTX，推荐 NVIDIA 28.03，可在 F1 菜单调整 DLSS。";
+                reason="检测到 GeForce RTX，默认选择 NVIDIA 30.03，可在 F1 菜单调整 DLSS。";
             }else{
                 reason="可手动选择运行项目。AMD 版面向 Radeon RX 6000、7000 和 9000 系列。";
             }

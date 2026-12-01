@@ -5,8 +5,10 @@
 | 组件 | 上游 |
 | --- | --- |
 | VIctory-NVIDIA | [trustno1-coder/VIctory-NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA) |
+| DexNom RayTime | [DexNom/VIctory](https://github.com/DexNom/VIctory/tree/4ad869278a348826516e9c3255ff3fd5a947c7c7) |
+| RAZDA4A XEN Wave 15 | [crossducking/RAZDA4A-XEN](https://github.com/crossducking/RAZDA4A-XEN/tree/02110f19d79b23f5890cfe6b3d92537de772cc7c) |
+| Project Mandy 源码及独立环境入口 | [d8ahazard/ProjectMandy v0.1.0-preview.1](https://github.com/d8ahazard/ProjectMandy/releases/tag/v0.1.0-preview.1) |
 | VIctory-AMD | [eikkapine/victory-amd 11.30.8](https://github.com/eikkapine/victory-amd/releases/tag/v2026.11.30.8) |
-| Buns Menu | [FaZeBuns/Leonida-Buns-Menu v0.4.8.5](https://github.com/FaZeBuns/Leonida-Buns-Menu/releases/tag/v0.4.8.5) |
 | VIper 及中文菜单 | [viper-community/viper](https://github.com/viper-community/viper) |
 | ScriptHook VI 本机导入接口 | [modpapi/scripthook-vi](https://github.com/modpapi/scripthook-vi) |
 
@@ -18,14 +20,13 @@
 | --- | --- |
 | VIctory-NVIDIA 11.28.03 / 11.30.03 | 两个目录分别为 `VIctory-NVIDIA` 和 `VIctory-NVIDIA-11.30.03`。每个目录的 `victory.exe` 来自对应的上游发布。解压 `sources/<目录名>.zip`，运行 `cargo build --release --locked -p victory --bin portpilot-nv-host`，将产物放在同一目录的 `victory-trainer.exe`。原始源码及校验分别位于 `sources/<目录名>-upstream.zip` 和 `nvidia-upstream.json`。 |
 | VIctory-AMD 11.30.8 | `VIctory-AMD/` 内保留该版本的原始运行器、D3D12 Core、FidelityFX 组件和许可。原始源码为 `sources/VIctory-AMD-upstream.zip`，组件哈希见 `amd-upstream.json`。开发者可用 `tools/export-amd-presets.ps1 -Launcher <VIctory.ps1> -OutputFile <kim-defaults.ini>` 从固定发行版生成 Kim 使用的自动预设。 |
-| Buns Menu 0.4.8.5 | 从 `sources/VIctory-NVIDIA-28.03-Buns.zip` 解压本次集成的完整源码，运行 `cargo build --release --locked -p victory --bin portpilot-nv-host`。产物对应 `VIctory-NVIDIA/victory-buns.exe`；上游提交及成品校验值见 `buns-upstream.json`。 |
+| DexNom / RAZDA4A XEN | 运行器、预设和所附库来自所选 Windows 包。对应源码为 sources/DexNom-RayTime-upstream.zip 和 sources/RAZDA4A-XEN-upstream.zip。发行文件校验、发行与源码提交见 radeon-projects.json；构建时从受校验的预设生成 Kim 使用的数据表。 |
+| Project Mandy | 内嵌完整上游源码包（提交 837b052ddd60ede2072a71127f7a97db08d4ee73），可从中文入口导出。GPL-3.0-or-later 的 LICENSE、NOTICE.txt 和上游清单都在 ZIP 中。该预览的运行器、私有校验记录和已编译的曼迪插件由现有配置提供。 |
 | VIper | 将 `VIper-0.2.8.zip` 解压为 `viper-source`，`VIper-PortPilot.zip` 解压为同级的 `viper-bridge`。按 VIper 的构建说明准备菜单和 mod 产物，再在 `viper-bridge` 中运行 `cargo build --release --locked` |
 
 替换开发目录里的运行器时，也请更新相应的源码 ZIP 和声明。运行 `python tools/build.py pack <组件目录> <输出ZIP>` 生成组件包并更新仓库的 `components.lock.json`，然后使用 README 中的 `build` 命令。该锁定文件包含整个组件包的 SHA-256。
 
 ## 许可文件
-
-Buns 菜单采用 GPL-3.0-or-later，许可证随适配源码一同分发。
 
 - 运行器的许可证和第三方声明随对应源码提供，中文 VIper 的 GPL 许可与字体声明在 `VIper/` 和其源码内。Noto Sans SC 采用 SIL Open Font License。
 - 着色器编译器来自 Windows SDK 的 `Redist/D3D/x64`，Visual C++ 运行库来自 x64 Redist 目录。SDK 许可及第三方声明在 `licenses/Microsoft/`。[微软可再分发组件说明](https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution)

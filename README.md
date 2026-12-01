@@ -1,6 +1,6 @@
 # Kim-GTA6启动器
 
-Windows x64 的社区启动器。一个 EXE 提供 VIctory-NVIDIA 28.03、30.03 和 VIctory-AMD 11.30.8，按显卡推荐，自动查找游戏与剧情存档。
+Windows x64 的社区启动器。一个 EXE 包含两个 NVIDIA 版本和三个 AMD 项目，按显卡推荐，自动查找游戏与剧情存档。
 
 ## 下载和启动
 
@@ -11,23 +11,30 @@ Windows x64 的社区启动器。一个 EXE 提供 VIctory-NVIDIA 28.03、30.03 
 
 ## 运行项目和修改器
 
-| 运行项目 | 关闭修改器 | 本机 ScriptHook VI · F4 | 中文 VIper · F4 | Buns Menu 0.4.8.5 · F8 |
-| --- | --- | --- | --- | --- |
-| VIctory-NVIDIA 2026.11.28.03（GeForce 默认） | ✓ | ✓ | ✓ | ✓ |
-| VIctory-NVIDIA 2026.11.30.03 | ✓ | ✓ | ✓ | — |
-| VIctory-AMD 2026.11.30.8（Radeon RX 6000 / 7000 / 9000 系列推荐） | ✓ | — | — | — |
+| 运行项目 | 游戏预设 | F4 修改器 |
+| --- | --- | --- |
+| N 卡 · VIctory-NVIDIA 2026.11.30.03 | GeForce 默认，F1 调画质 | 中文 VIper、ScriptHook VI 或关闭 |
+| N 卡 · VIctory-NVIDIA 2026.11.28.03 | 手动选择，F1 调画质 | 中文 VIper、ScriptHook VI 或关闭 |
+| AMD · DexNom RayTime 4ad86927 | AMD 默认，Series X，关闭光线追踪 | 关闭 |
+| AMD · RAZDA4A XEN Wave 15 | Series S，原生渲染，8 GB 显存使用低显存预设 | 关闭 |
+| AMD · VIctory-AMD 2026.11.30.8 | 按显存选择预设，默认 Series S、30 FPS 上限 | 关闭 |
 
-AMD 原版使用随包的 FidelityFX，初次启动会先翻译着色器再预热已记录的管线。按 F3 查看帧率。Kim 沿用该发行版的自动设置，默认 Series S、30 FPS 上限、帧生成为关。选用 AMD 时，启动器把已有的剧情进度读入 AMD 独立的存档目录，缓存和日志位于 `%LOCALAPPDATA%\PortPilot\profiles\VIctory-AMD`。[AMD 作者发行页](https://github.com/eikkapine/victory-amd/releases/tag/v2026.11.30.8)
-
-两个 NVIDIA 版本共用剧情存档和缓存，分别记住修改器选择。关闭修改器会运行对应上游发布的原版 EXE。F1 打开 NVIDIA 画质设置。[上游版本清单](nvidia-upstream.json)
+两个 NVIDIA 版本共用原来的存档与缓存，分别记住修改器选择。三个 AMD 项目分别使用自己的存档工作目录、缓存和日志。跨项目启动时，Kim 根据完整存档和游戏内的保存时间选择进度，必要时复制到目标项目。AMD 项目使用所选发行包的原版运行器。VIctory-AMD 首次启动会翻译着色器并预热已记录的管线。[AMD 作者发行页](https://github.com/eikkapine/victory-amd/releases/tag/v2026.11.30.8)
 
 ## 修改器、画质与存档
 
 - **中文 VIper** 支持 F4 菜单。选择后会在游戏目录旁生成 `.kim-zh.viper` 副本，这个目录需要写入权限。载具菜单使用扩充过的中文字库。切换曼迪时会检查身体与服装资源；如果当前场景缺少所需部件，菜单会提示并保留当前角色。
 - **ScriptHook VI** 从本机导入。第一次选择时，请指定包含 `shvi_core.dll` 和 `plugins\trainer.asi` 的 `shvi` 文件夹；角色等功能使用该菜单附带的游戏接口表。选择本地中文版本后按 F4 打开。
-- **Buns Menu** 在 28.03 的 NVIDIA 运行器内启动。进入剧情，在 **F8 → Wardrobe → Character** 用左右键选择人物，再点 **Become selected character** 尝试接管。选择生成人物只会把 NPC 放到场景中。手柄用 **LB + RB** 开菜单，方向键选择，**A** 确认。**Become nearest ped** 可以尝试切换到身边的 NPC。部分模型需要附近有已经载入的同模型人物。本次用 28.03 的剧情存档副本实测，F8 可以打开和收起。选择 Vicki 后，游戏仍由露西亚接受控制。[作者的版本说明](https://github.com/FaZeBuns/Leonida-Buns-Menu/tree/v0.4.8.5)
 - **DLSS 和帧生成** 由运行项目和硬件决定。VIctory-NVIDIA 的 F1 菜单可调整画质及帧生成。全新机器要使用 DLSS，可在首次解包后的 `VIctory-NVIDIA` 目录运行 `Get-NVIDIA-DLSS.cmd`，由上游脚本从 NVIDIA 下载 Streamline。部分设置在重启游戏后生效。
 - **自动读取存档** 会查找支持的格式，在完整的剧情存档中按游戏记录的保存时间选出最新一份。跨项目时若需要转换，启动器使用独立副本。当前运行项目和选中的槽位会记录在启动日志里。
+
+## Project Mandy 曼迪换装
+
+点击主界面「运行项目」右侧的「曼迪换装…」。这是保留露西亚剧情身份、将脸、头发和身体换成曼迪外观的实验功能。选择已配置的专用环境后，从此入口单独启动。进入剧情按 F4 → Character（角色）→ Use Mandy（使用曼迪外观）。它使用自己已验证的存档副本。
+
+- 原版配置位置为 `D:\XValkyrie-cache\ProjectMandy\profiles\victory.json`。使用该位置时可以直接使用 EXE 内嵌的官方源码。使用其他位置时，选择本机已按对应目录配置的 Project Mandy 安装目录以及它的运行配置。
+- 运行需要 Windows x64、Python 3.10 或以上、经过验证的 VIctory 与 ScriptHook、ProjectMandyHost.dll、project_mandy.asi、游戏构建 1794606036 的接口表、验证过的存档副本和校验记录。Kim 会检查配置引用的文件，上游程序在启动时核验指纹。普通游戏启动不需要 Python。
+- 只有源码时，可以在窗口中导出官方开发者预览 ZIP，并查看其中的 docs/GETTING_STARTED.md。作者公布的是专用主机的公寓和室外结果；本包的 28.03、30.03 和三个 AMD 项目尚无此换装的实机验证。[作者兼容性记录](https://github.com/d8ahazard/ProjectMandy/blob/main/docs/compatibility.txt)
 
 ## 从源码构建
 

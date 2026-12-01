@@ -49,7 +49,7 @@ internal static class LaunchLogTests {
         const string id = Runtime.AmdProfile;
         var card = new Hardware { Vendor=0x1002, Gpu="AMD Radeon RX 7600", Video=8UL<<30, Ram=16UL<<30, Threads=12 };
         string game = Path.Combine(home, "我的 游戏 & 进度", "game_scarlett_master.exe");
-        Check(card.Recommended==id && Runtime.Modes(id).Length==1 && Runtime.Modes(id)[0]==TrainerMode.Off, "AMD catalogue");
+        Check(card.Recommended==Runtime.DexNom && Runtime.Modes(id).Length==1 && Runtime.Modes(id)[0]==TrainerMode.Off, "AMD catalogue");
         var plan = Runtime.Plan(root, id, game, TrainerMode.Off, card, home);
         string log = Runtime.NewLaunchLog(id, TrainerMode.Off, home, temp);
         Runtime.ApplyLaunchLog(plan, id, log);
@@ -63,11 +63,11 @@ internal static class LaunchLogTests {
             env["VICTORY_SUBMIT_FRAMES"]=="1" && env["VICTORY_FIDELITYFX_FRAMEGEN"]=="0", "RX 7600 official preset");
         card.Gpu="Radeon RX 9070 XT"; card.Video=(ulong)(15.7*(1UL<<30)); card.Ram=32UL<<30;card.Threads=32;
         var high = Runtime.Plan(root,id,game,TrainerMode.Off,card,home).EnvironmentVariables;
-        Check(card.Recommended==id && high["VICTORY_TEXTURE_MAX"]=="1024" && high["VICTORY_FILE_PHYSICAL"]=="0" &&
+        Check(card.Recommended==Runtime.DexNom && high["VICTORY_TEXTURE_MAX"]=="1024" && high["VICTORY_FILE_PHYSICAL"]=="0" &&
             high["VICTORY_DISPLAY_MODE"]=="2560x1440" && high["VICTORY_PIPELINE_WORKERS"]=="6", "RX 9070 XT official preset");
         card.Gpu="AMD Radeon(TM) Graphics";Check(!card.SupportedRadeon,"Integrated Radeon must not select the RX preset");
-        card.Vendor=0x10de;card.Gpu="NVIDIA GeForce RTX 5070 Ti";Check(card.Recommended==Runtime.NvidiaProfile,"RTX should retain 28.03");
-        foreach (var mod in new[]{TrainerMode.ScriptHook,TrainerMode.VIper,TrainerMode.Buns}) {
+        card.Vendor=0x10de;card.Gpu="NVIDIA GeForce RTX 5070 Ti";Check(card.Recommended==Runtime.NvidiaCurrent,"RTX should select 30.03");
+        foreach (var mod in new[]{TrainerMode.ScriptHook,TrainerMode.VIper}) {
             try { Runtime.Plan(root,id,game,mod,card,home);throw new Exception("Unsupported AMD trainer was accepted"); } catch (ArgumentException) {}
         }
         // The receipt uses the actual OS argument parser, without starting a GPU workload.
@@ -81,6 +81,38 @@ internal static class LaunchLogTests {
             calls[1]==prefix+"warm|--jobs|8", "AMD shader preflight order, quoting, worker count or save root");
         Console.WriteLine("OK AMD original CLI, Radeon/RTX recommendations, FPS preset, isolated saves and two preparation processes");
     }
+    static void CheckRankedRadeon(string root, string home) {
+        var card = new Hardware { Vendor=0x1002, Gpu="Radeon RX 7600", Video=8UL<<30 };
+        string game=Path.Combine(home,"我的 游戏 & 进度","game_scarlett_master.exe");
+        foreach (string id in new[]{Runtime.DexNom,Runtime.Xen}) {
+            var plan=Runtime.Plan(root,id,game,TrainerMode.Off,card,home);
+            var env=plan.EnvironmentVariables;
+            string profile=Path.Combine(home,"profiles",id);
+            Check(env["VICTORY_HOME"]==profile && env["VICTORY_DATA_DIR"]==Path.Combine(profile,"data")
+                 && env["VICTORY_CACHE_DIR"]==Path.Combine(profile,"cache"),"Radeon project profiles must be isolated");
+            string engine=plan.FileName;
+            Runtime.ApplyLaunchLog(plan,id,null);
+            Check(engine==plan.FileName && Runtime.Modes(id).Length==1,"A missing log must retain the original Radeon runner");
+            if (id==Runtime.DexNom) {
+                Check(plan.Arguments=="run "+Runtime.Quote(game)+" --execute --console series-x"
+                    && env["VICTORY_RAY_TRACING"]=="0","RayTime official preset");
+            } else {
+                Check(plan.Arguments=="run --console series-s "+Runtime.Quote(game)+" --execute"
+                    && Path.GetFileName(engine)=="RAZDA4A_XEN.exe" && env["VICTORY_TEXTURE_KEEP_PERCENT"]=="54"
+                    && env["VICTORY_FIDELITYFX_DIR"]==Path.Combine(root,id,"fidelityfx")
+                    && env["VICTORY_FIDELITYFX_FRAMEGEN"]=="0","XEN 8 GB native preset");
+                card.Video=16UL<<30;
+                var high=Runtime.Plan(root,id,game,TrainerMode.Off,card,home).EnvironmentVariables;
+                Check(high["VICTORY_TEXTURE_KEEP_PERCENT"]==null && high["VICTORY_SUBMIT_FRAMES"]=="2"
+                    && high["VICTORY_SEGMENT_TIGHT"]=="92","XEN balanced preset");
+            }
+            foreach(var mode in new[]{TrainerMode.VIper,TrainerMode.ScriptHook}){
+                try{Runtime.Plan(root,id,game,mode,card,home);throw new Exception("Unsupported trainer enabled");}
+                catch(ArgumentException){}
+            }
+        }
+        Console.WriteLine("OK two ranked Radeon engines, independent saves, native presets and missing-log fallback");
+    }
     public static void Main(string[] args){
         string receipt=Environment.GetEnvironmentVariable("KIM_TEST_AMD_RECEIPT");
         if(receipt!=null && args.Length>0 && (args[0]=="shaders" || args[0]=="warm")){
@@ -90,6 +122,7 @@ internal static class LaunchLogTests {
         string fixture=Directory.CreateDirectory(Path.Combine(args[0],"log-test-"+Guid.NewGuid().ToString("N"))).FullName;
         string home=Path.Combine(fixture,"user"), temp=Path.Combine(fixture,"temp");
         CheckAmd(args[1],home,temp);
+        CheckRankedRadeon(args[1],home);
         const string id="VIctory-NVIDIA";
         string primary=Path.Combine(home,"profiles",id,"logs");
         string alternate=Path.Combine(temp,"PortPilot","profiles",id,"logs");

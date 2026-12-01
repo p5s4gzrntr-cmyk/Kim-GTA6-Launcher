@@ -12,19 +12,22 @@ import subprocess
 import tempfile
 import zipfile
 
+import radeon_presets
+
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = ROOT / "components.lock.json"
-BUNS = json.loads((ROOT / "buns-upstream.json").read_text(encoding="utf-8"))
+MANDY_SOURCE = "ProjectMandy-v0.1.0-preview.1-source.zip"
+MANDY_SHA256 = "9d86005243323f1663410c8f91b6eb736c75c50bf5bdd7755e87bfe615b40a24"
+RADEON = json.loads((ROOT / "radeon-projects.json").read_text(encoding="utf-8"))
 NVIDIA = json.loads((ROOT / "nvidia-upstream.json").read_text(encoding="utf-8"))
 EXTRA_NVIDIA = NVIDIA.pop("additional_releases", {})
-NVIDIA_RELEASES = {"VIctory-NVIDIA": NVIDIA, **EXTRA_NVIDIA}
+NVIDIA_RELEASES = {**EXTRA_NVIDIA, "VIctory-NVIDIA": NVIDIA}
 AMD_PROJECT = "VIctory-AMD"
 AMD = json.loads((ROOT / "amd-upstream.json").read_text(encoding="utf-8"))
-RELEASES = {**NVIDIA_RELEASES, AMD_PROJECT: AMD}
+RELEASES = {**NVIDIA_RELEASES, **RADEON, AMD_PROJECT: AMD}
 PROJECTS = tuple(RELEASES)
 SHARED_COMPONENTS = {"crt", "dxc", "licenses", "VIper", "sources"}
 MOD_SOURCES = {"VIper-0.2.8.zip", "VIper-PortPilot.zip"}
-BUNS_SOURCE = "VIctory-NVIDIA-28.03-Buns.zip"
 
 
 def sha(path):
@@ -51,6 +54,9 @@ def verify_amd(folder):
 def pack(folder, output):
     if output == folder or folder in output.parents:
         raise ValueError("Choose an output outside the component directory")
+    radeon_presets.verify(folder, RADEON, sha, create=True)
+    if sha(folder / "sources" / MANDY_SOURCE) != MANDY_SHA256:
+        raise ValueError("Project Mandy preview source differs from its pin")
     files = sorted((path.relative_to(folder).as_posix(), path)
                    for path in folder.rglob("*") if path.is_file())
     names = {name for name, _ in files}
@@ -58,7 +64,9 @@ def pack(folder, output):
     if extra_roots:
         raise ValueError(f"Unexpected project payload: {sorted(extra_roots)}")
     verify_amd(folder)
-    required_sources = MOD_SOURCES | {BUNS_SOURCE, AMD_PROJECT + "-upstream.zip"}
+    if any("buns" in name.lower() for name in names):
+        raise ValueError("The retired Buns package must not be distributed")
+    required_sources = MOD_SOURCES | {MANDY_SOURCE} | {project + "-upstream.zip" for project in [AMD_PROJECT, *RADEON]}
     for project in NVIDIA_RELEASES:
         required_sources.update((project + ".zip", project + "-upstream.zip"))
     sources = {name[8:] for name in names if name.startswith("sources/") and name.endswith(".zip")}
@@ -113,8 +121,8 @@ def verify(exe, temp, csc, lock):
     subprocess.run([str(exe), "--verify", str(home), str(report)], check=True, timeout=300)
     plans = report.read_text(encoding="utf-8-sig").splitlines()[3:]
     modes = {project: ["Off", "ScriptHook", "VIper"] for project in NVIDIA_RELEASES}
-    modes[AMD_PROJECT] = ["Off"]
-    modes[BUNS["nvidia_project"]].append("Buns")
+    for project in [AMD_PROJECT, *RADEON]:
+        modes[project] = ["Off"]
     expected = {f"{project} mod={mode}" for project, supported in modes.items() for mode in supported}
     actual = {" ".join(line.split()[:2]) for line in plans}
     if actual != expected or len(plans) != len(expected):
@@ -123,12 +131,26 @@ def verify(exe, temp, csc, lock):
     env = os.environ.copy()
     env["PATH"] = os.pathsep.join(map(str, [unpacked / "crt", unpacked / "dxc",
                                            Path(os.environ["WINDIR"]) / "System32"]))
+    radeon_presets.verify(unpacked, RADEON, sha)
     for project in PROJECTS:
-        engine = unpacked / project / "victory.exe"
+        engine = unpacked / project / RADEON.get(project, {}).get("runner", "victory.exe")
         run = subprocess.run([str(engine), "--help"], env=env, cwd=engine.parent,
                              capture_output=True, check=True, timeout=45)
         if len(run.stdout + run.stderr) < 50:
             raise ValueError(project + " returned no help")
+        if project in RADEON:
+            args = subprocess.run([str(engine), "run", "--help"], env=env, cwd=engine.parent,
+                                  capture_output=True, check=True, timeout=45)
+            if not all(arg in args.stdout + args.stderr for arg in (b"--execute", b"--console")):
+                raise ValueError(f"{project} is missing a required run option")
+    # Exercise the shipped official Mandy interface without starting, configuring, or attaching to a title.
+    mandy_entry = home / "addons" / "ProjectMandy" / MANDY_SHA256[:24] / "tools/project_mandy.py"
+    import sys
+    if sys.version_info >= (3, 10):
+        result = subprocess.run([sys.executable, "-E", "-B", str(mandy_entry), "launch", "--help"],
+                                capture_output=True, check=True, timeout=30)
+        if b"--profile" not in result.stdout or b"--experimental" not in result.stdout:
+            raise ValueError("Unexpected Project Mandy preview launch interface")
     verify_amd(unpacked)
     amd_runner = unpacked / AMD_PROJECT / "victory.exe"
     for command, option in [("run", "--execute"), ("shaders", "--jobs"), ("warm", "--jobs")]:
@@ -151,13 +173,9 @@ def verify(exe, temp, csc, lock):
         host = trainer_host.read_bytes()
         if b"PORTPILOT_SHVI" not in host or b"VICTORY_PORTPILOT_VIPER" not in host:
             raise ValueError(f"{project} trainer host lacks a required integration")
-    buns = unpacked / BUNS["nvidia_project"] / "victory-buns.exe"
-    if sha(buns) != BUNS["nvidia_host_sha256"] or sha(unpacked / "sources" / BUNS_SOURCE) != BUNS["nvidia_source_sha256"]:
-        raise ValueError("28.03 Buns runtime or corresponding source differs from the pin")
-    subprocess.run([str(buns), "--help"], env=env, cwd=buns.parent, capture_output=True, check=True, timeout=45)
-    image = buns.read_bytes()
-    if not all(token in image for token in (b"PORTPILOT_BUNS28", b"Become selected character", b"Become nearest ped", b"Restore original model")):
-        raise ValueError("The NVIDIA Buns host lacks its game menu")
+    menu = (unpacked / "VIper/portpilot-viper.exe").read_bytes()
+    if not all(word.encode() in menu for word in ("生成载具", "玩家", "曼迪", "传送")):
+        raise ValueError("The bundled VIper menu is missing Chinese text")
     if (unpacked / "shvi").exists():
         raise ValueError("Public build must import external ScriptHook")
     shader = temp / "smoke.hlsl"
@@ -197,10 +215,15 @@ def build(component, output, lock):
                 (project, release["release"], release["commit"]))
             for project, release in RELEASES.items()
         ]
+        # Permit the preview author's measured host and the explicitly identified Kim NVIDIA engines.
+        # Each installation must also independently satisfy Project Mandy's per-file and checkpoint checks.
+        mandy_hosts = ["865af570a3d3e73aa1a32b2e66c7ed8151e3884909f2db31458d2a4c15790e87"]
+        for release in NVIDIA_RELEASES.values():
+            mandy_hosts.extend([release["official_exe_sha256"], release["trainer_exe_sha256"]])
         metadata.write_text(
             'internal static class Build { internal const string Id="' + lock["manifest_id"] +
-            '"; internal const string BunsVersion="' + BUNS["release"].lstrip("v") +
-            '"; internal static readonly RuntimeRelease[] Releases = {\n    ' +
+            '"; internal static readonly string[] MandyHosts = {' + ','.join(map(json.dumps, mandy_hosts)) +
+            '}; internal static readonly RuntimeRelease[] Releases = {\n    ' +
             ',\n    '.join(entries) + '\n}; }\n', encoding="utf-8")
         binary = temp / "Kim-GTA6-Launcher.exe"
         src = ROOT / "src"
@@ -209,7 +232,7 @@ def build(component, output, lock):
                         "/win32icon:" + str(ROOT / "assets/kim.ico"),
                         "/win32manifest:" + str(src / "app.manifest"),
                         "/resource:" + str(component) + ",payload.zip",
-                        "/r:System.IO.Compression.dll", "/r:System.Windows.Forms.dll",
+                        "/r:System.IO.Compression.dll", "/r:System.Windows.Forms.dll", "/r:System.Web.Extensions.dll",
                         "/r:System.Drawing.dll",
                         *map(str, sorted(src.glob("*.cs"))), str(metadata)], check=True)
         verify(binary, temp, csc, lock)
