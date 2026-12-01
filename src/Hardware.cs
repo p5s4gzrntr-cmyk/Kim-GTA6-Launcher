@@ -24,11 +24,24 @@ internal sealed class Hardware {
         }catch(ExternalException){}finally{if(factory!=IntPtr.Zero)Marshal.Release(factory);}
     }
     public double VramGiB{get{return Video/1073741824.0;}}
-    public string Recommended { get { return Runtime.NvidiaProfile; } }
+    public int Threads=Environment.ProcessorCount;
+    public bool SupportedRadeon {
+        get { return Vendor==0x1002 && System.Text.RegularExpressions.Regex.IsMatch(Gpu,@"\bRX\s*[679]\d{3}(?!\d)",
+                    System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant); }
+    }
+    public string Recommended { get { return SupportedRadeon ? Runtime.AmdProfile : Runtime.NvidiaProfile; } }
     public string Reason {
         get {
             bool rtx=Vendor==0x10de && Gpu.IndexOf("RTX",StringComparison.OrdinalIgnoreCase)>=0;
-            string reason=rtx?"检测到 GeForce RTX，可在 F1 菜单调整 DLSS。":"当前可选 28.03 和 30.03。DLSS 需要支持它的 GeForce RTX 显卡。";
+            string reason;
+            if(SupportedRadeon){
+                reason="检测到 Radeon RX，推荐 VIctory-AMD，按显存选择画质。";
+                if(Video>0 && Math.Round(VramGiB)<8)reason+=" 此版本要求至少 8 GB 显存。";
+            }else if(rtx){
+                reason="检测到 GeForce RTX，推荐 NVIDIA 28.03，可在 F1 菜单调整 DLSS。";
+            }else{
+                reason="可手动选择运行项目。AMD 版面向 Radeon RX 6000、7000 和 9000 系列。";
+            }
             return reason+(Ram>0 && Ram/1073741824.0<31?" 系统内存低于 32 GB，重场景可能出现换页。":"");
         }
     }

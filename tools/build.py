@@ -18,7 +18,10 @@ BUNS = json.loads((ROOT / "buns-upstream.json").read_text(encoding="utf-8"))
 NVIDIA = json.loads((ROOT / "nvidia-upstream.json").read_text(encoding="utf-8"))
 EXTRA_NVIDIA = NVIDIA.pop("additional_releases", {})
 NVIDIA_RELEASES = {"VIctory-NVIDIA": NVIDIA, **EXTRA_NVIDIA}
-PROJECTS = tuple(NVIDIA_RELEASES)
+AMD_PROJECT = "VIctory-AMD"
+AMD = json.loads((ROOT / "amd-upstream.json").read_text(encoding="utf-8"))
+RELEASES = {**NVIDIA_RELEASES, AMD_PROJECT: AMD}
+PROJECTS = tuple(RELEASES)
 SHARED_COMPONENTS = {"crt", "dxc", "licenses", "VIper", "sources"}
 MOD_SOURCES = {"VIper-0.2.8.zip", "VIper-PortPilot.zip"}
 BUNS_SOURCE = "VIctory-NVIDIA-28.03-Buns.zip"
@@ -32,6 +35,19 @@ def sha(path):
     return digest.hexdigest()
 
 
+def verify_amd(folder):
+    runtime = folder / AMD_PROJECT
+    hashes = {**AMD["files"], "kim-defaults.ini": AMD["defaults_sha256"]}
+    names = {f.relative_to(runtime).as_posix() for f in runtime.rglob("*") if f.is_file()}
+    if names != set(hashes):
+        raise ValueError(f"AMD release files differ: {sorted(names ^ set(hashes))}")
+    for name, digest in hashes.items():
+        if sha(runtime / name) != digest:
+            raise ValueError(f"AMD hash mismatch: {name}")
+    if sha(folder / "sources" / (AMD_PROJECT + "-upstream.zip")) != AMD["source_sha256"]:
+        raise ValueError("AMD source differs from the pinned upstream commit")
+
+
 def pack(folder, output):
     if output == folder or folder in output.parents:
         raise ValueError("Choose an output outside the component directory")
@@ -41,13 +57,14 @@ def pack(folder, output):
     extra_roots = {name.split("/", 1)[0] for name in names} - SHARED_COMPONENTS - set(PROJECTS) - {"files.sha256"}
     if extra_roots:
         raise ValueError(f"Unexpected project payload: {sorted(extra_roots)}")
-    required_sources = MOD_SOURCES | {BUNS_SOURCE}
-    for project in PROJECTS:
+    verify_amd(folder)
+    required_sources = MOD_SOURCES | {BUNS_SOURCE, AMD_PROJECT + "-upstream.zip"}
+    for project in NVIDIA_RELEASES:
         required_sources.update((project + ".zip", project + "-upstream.zip"))
     sources = {name[8:] for name in names if name.startswith("sources/") and name.endswith(".zip")}
     if sources != required_sources:
         raise ValueError(f"Unexpected or missing corresponding source: {sorted(sources ^ required_sources)}")
-    for project in PROJECTS:
+    for project in NVIDIA_RELEASES:
         if "sources/" + project + ".zip" not in names:
             raise ValueError("Missing corresponding source for " + project)
     files = [(name, path) for name, path in files if name != "files.sha256"]
@@ -95,7 +112,8 @@ def verify(exe, temp, csc, lock):
     report = temp / "launch-plans.txt"
     subprocess.run([str(exe), "--verify", str(home), str(report)], check=True, timeout=300)
     plans = report.read_text(encoding="utf-8-sig").splitlines()[3:]
-    modes = {project: ["Off", "ScriptHook", "VIper"] for project in PROJECTS}
+    modes = {project: ["Off", "ScriptHook", "VIper"] for project in NVIDIA_RELEASES}
+    modes[AMD_PROJECT] = ["Off"]
     modes[BUNS["nvidia_project"]].append("Buns")
     expected = {f"{project} mod={mode}" for project, supported in modes.items() for mode in supported}
     actual = {" ".join(line.split()[:2]) for line in plans}
@@ -111,6 +129,13 @@ def verify(exe, temp, csc, lock):
                              capture_output=True, check=True, timeout=45)
         if len(run.stdout + run.stderr) < 50:
             raise ValueError(project + " returned no help")
+    verify_amd(unpacked)
+    amd_runner = unpacked / AMD_PROJECT / "victory.exe"
+    for command, option in [("run", "--execute"), ("shaders", "--jobs"), ("warm", "--jobs")]:
+        cli = subprocess.run([str(amd_runner), command, "--help"], env=env, cwd=amd_runner.parent,
+                             capture_output=True, check=True, timeout=45)
+        if option.encode() not in cli.stdout + cli.stderr:
+            raise ValueError(f"Unexpected AMD CLI for {command}")
     for project, release in NVIDIA_RELEASES.items():
         nvidia = unpacked / project
         if sha(nvidia / "victory.exe") != release["official_exe_sha256"]:
@@ -149,7 +174,7 @@ def verify(exe, temp, csc, lock):
     log_test = temp / "LaunchLogTests.exe"
     subprocess.run([str(csc), "/nologo", "/platform:x64", "/codepage:65001", "/out:" + str(log_test),
                     "/r:System.IO.Compression.dll",
-                    *[str(ROOT / "src" / name) for name in ("Runtime.cs", "Hardware.cs", "SaveLibrary.cs", "CrashReport.cs")],
+                    *[str(ROOT / "src" / name) for name in ("Runtime.cs", "Hardware.cs", "AmdRuntime.cs", "SaveLibrary.cs", "CrashReport.cs")],
                     str(temp / "Build.cs"), str(ROOT / "tests/LaunchLogTests.cs")], check=True)
     subprocess.run([str(log_test), str(temp), str(unpacked)], check=True, timeout=90)
 
@@ -168,14 +193,14 @@ def build(component, output, lock):
         temp = output.parent / Path(name).name
         metadata = temp / "Build.cs"
         entries = [
-            "new NvidiaRelease(%s, %s, %s)" % tuple(json.dumps(value) for value in
+            "new RuntimeRelease(%s, %s, %s)" % tuple(json.dumps(value) for value in
                 (project, release["release"], release["commit"]))
-            for project, release in NVIDIA_RELEASES.items()
+            for project, release in RELEASES.items()
         ]
         metadata.write_text(
             'internal static class Build { internal const string Id="' + lock["manifest_id"] +
             '"; internal const string BunsVersion="' + BUNS["release"].lstrip("v") +
-            '"; internal static readonly NvidiaRelease[] NvidiaReleases = {\n    ' +
+            '"; internal static readonly RuntimeRelease[] Releases = {\n    ' +
             ',\n    '.join(entries) + '\n}; }\n', encoding="utf-8")
         binary = temp / "Kim-GTA6-Launcher.exe"
         src = ROOT / "src"

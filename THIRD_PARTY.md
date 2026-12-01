@@ -5,6 +5,7 @@
 | 组件 | 上游 |
 | --- | --- |
 | VIctory-NVIDIA | [trustno1-coder/VIctory-NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA) |
+| VIctory-AMD | [eikkapine/victory-amd 11.30.8](https://github.com/eikkapine/victory-amd/releases/tag/v2026.11.30.8) |
 | Buns Menu | [FaZeBuns/Leonida-Buns-Menu v0.4.8.5](https://github.com/FaZeBuns/Leonida-Buns-Menu/releases/tag/v0.4.8.5) |
 | VIper 及中文菜单 | [viper-community/viper](https://github.com/viper-community/viper) |
 | ScriptHook VI 本机导入接口 | [modpapi/scripthook-vi](https://github.com/modpapi/scripthook-vi) |
@@ -16,6 +17,7 @@
 | 组件 | Cargo Release 构建入口 |
 | --- | --- |
 | VIctory-NVIDIA 11.28.03 / 11.30.03 | 两个目录分别为 `VIctory-NVIDIA` 和 `VIctory-NVIDIA-11.30.03`。每个目录的 `victory.exe` 来自对应的上游发布。解压 `sources/<目录名>.zip`，运行 `cargo build --release --locked -p victory --bin portpilot-nv-host`，将产物放在同一目录的 `victory-trainer.exe`。原始源码及校验分别位于 `sources/<目录名>-upstream.zip` 和 `nvidia-upstream.json`。 |
+| VIctory-AMD 11.30.8 | `VIctory-AMD/` 内保留该版本的原始运行器、D3D12 Core、FidelityFX 组件和许可。原始源码为 `sources/VIctory-AMD-upstream.zip`，组件哈希见 `amd-upstream.json`。开发者可用 `tools/export-amd-presets.ps1 -Launcher <VIctory.ps1> -OutputFile <kim-defaults.ini>` 从固定发行版生成 Kim 使用的自动预设。 |
 | Buns Menu 0.4.8.5 | 从 `sources/VIctory-NVIDIA-28.03-Buns.zip` 解压本次集成的完整源码，运行 `cargo build --release --locked -p victory --bin portpilot-nv-host`。产物对应 `VIctory-NVIDIA/victory-buns.exe`；上游提交及成品校验值见 `buns-upstream.json`。 |
 | VIper | 将 `VIper-0.2.8.zip` 解压为 `viper-source`，`VIper-PortPilot.zip` 解压为同级的 `viper-bridge`。按 VIper 的构建说明准备菜单和 mod 产物，再在 `viper-bridge` 中运行 `cargo build --release --locked` |
 

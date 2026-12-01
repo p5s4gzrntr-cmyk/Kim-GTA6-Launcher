@@ -11,7 +11,7 @@ using Microsoft.Win32;
 [assembly:System.Reflection.AssemblyTitle("Kim-GTA6启动器")]
 [assembly:System.Reflection.AssemblyDescription("游戏项目选择与启动")]
 [assembly:System.Reflection.AssemblyProduct("Kim-GTA6启动器")]
-[assembly:System.Reflection.AssemblyVersion("1.2.0.0")]
+[assembly:System.Reflection.AssemblyVersion("1.3.0.0")]
 internal sealed class Launcher : Form {
     readonly Hardware hw=new Hardware();readonly ComboBox projects=new ComboBox();readonly ComboBox game=new ComboBox();int searchId;
     readonly ComboBox trainer=new ComboBox();readonly Label status=new Label();readonly Button launch=new Button();
@@ -41,7 +41,7 @@ internal sealed class Launcher : Form {
         directory.Click+=async delegate{searchId++;using(var dlg=new FolderBrowserDialog{Description="选择游戏本体所在的文件夹，也可以选择它的上一级",ShowNewFolderButton=false}){
             if(dlg.ShowDialog(this)==DialogResult.OK)await FindGame(dlg.SelectedPath);
         }};
-        full(TextLine("NVIDIA 运行版本",10,true),5);projects.Dock=DockStyle.Fill;projects.DropDownStyle=ComboBoxStyle.DropDownList;projects.FlatStyle=FlatStyle.Flat;projects.BackColor=Color.FromArgb(43,54,66);projects.ForeColor=Color.White;projects.Items.Add("默认版本   ·   "+Runtime.ProjectName(hw.Recommended));
+        full(TextLine("运行项目",10,true),5);projects.Dock=DockStyle.Fill;projects.DropDownStyle=ComboBoxStyle.DropDownList;projects.FlatStyle=FlatStyle.Flat;projects.BackColor=Color.FromArgb(43,54,66);projects.ForeColor=Color.White;projects.Items.Add("自动推荐   ·   "+Runtime.ProjectName(hw.Recommended));
         projects.Items.AddRange(Runtime.Projects.Select(Runtime.ProjectName).ToArray());full(projects,6);
         trainer.DropDownStyle=ComboBoxStyle.DropDownList;trainer.FlatStyle=FlatStyle.Flat;trainer.BackColor=Color.FromArgb(43,54,66);trainer.ForeColor=Color.White;
         trainer.Dock=DockStyle.Fill;full(trainer,7);
@@ -77,7 +77,7 @@ internal sealed class Launcher : Form {
             int attempt=++launchNumber;
             string log=null, saveSummary=null;
             try{
-                launch.Enabled=false;status.Text="正在准备 "+id+" …";
+                launch.Enabled=false;status.Text=id==Runtime.AmdProfile?"正在准备 AMD 着色器，首次可能需要几分钟…":"正在准备 "+id+" …";
                 log=Runtime.NewLaunchLog(id,useMod,Runtime.Home);currentLog=log;openLog.Visible=log!=null;
                 string root=await Task.Run(()=>Runtime.Prepare(Runtime.Home));
                 if(useMod==TrainerMode.ScriptHook && !ChooseScriptHook())return;
@@ -156,13 +156,18 @@ internal sealed class Launcher : Form {
     void RefreshProject(){
         TrainerMode saved;mods.TryGetValue(Selected,out saved);var available=Runtime.Modes(Selected);
         trainer.Items.Clear();foreach(var mode in available)trainer.Items.Add(ModeName(mode));
+        trainer.Enabled=available.Length>1;
         trainer.SelectedIndex=Math.Max(0,Array.IndexOf(available,saved));ShowMode();
     }
     void ShowMode(){
         if(trainer.SelectedIndex<0)return;
         var mode=Runtime.Modes(Selected)[trainer.SelectedIndex];
+        if(Selected==Runtime.AmdProfile){
+            status.Text=hw.SupportedRadeon?"AMD 原版 · 首次启动会预热着色器 · F3 查看帧率":"AMD 原版面向 Radeon RX 6000、7000 和 9000 系列显卡";
+            return;
+        }
         status.Text=mode==TrainerMode.Buns?"F8 或 LB + RB 打开 Buns · Wardrobe 换模 · F1 调整 NVIDIA 画质":
-            "NVIDIA "+Runtime.Nvidia(Selected).Tag+(mode==TrainerMode.Off?" · 修改器关闭":" · F4 打开修改器")+" · F1 调整画质";
+            "NVIDIA "+Runtime.Release(Selected).Tag+(mode==TrainerMode.Off?" · 修改器关闭":" · F4 打开修改器")+" · F1 调整画质";
     }
     void SaveSettings(){using(var k=Registry.CurrentUser.CreateSubKey(@"Software\PortPilot")){k.SetValue("Game",game.Text);k.SetValue("Project",projects.SelectedIndex==0?"":Selected);foreach(var pair in mods)k.SetValue("Mod-"+pair.Key,((int)pair.Value).ToString());}}
     static void Style(Button b,bool accent){b.FlatStyle=FlatStyle.Flat;b.FlatAppearance.BorderSize=0;b.BackColor=accent?Color.FromArgb(132,223,204):Color.FromArgb(57,70,84);b.ForeColor=accent?Color.FromArgb(15,44,40):Color.White;}
@@ -188,8 +193,8 @@ internal sealed class Launcher : Form {
                     (p.EnvironmentVariables["PORTPILOT_PLUGIN_HOME"]!=null)!=on)throw new InvalidDataException(id);
                 if(on && p.EnvironmentVariables["PORTPILOT_PLUGIN_HOME"]!=fixture)throw new InvalidDataException("External ScriptHook path");
                 var runner=mode==TrainerMode.Off?"victory.exe":mode==TrainerMode.Buns?"victory-buns.exe":"victory-trainer.exe";
-                if(p.FileName!=Path.Combine(root,id,runner) || !p.Arguments.StartsWith("play ") ||
-                   p.EnvironmentVariables["VICTORY_HOME"]!=Path.Combine(args[1],"profiles",Runtime.NvidiaProfile))
+                if(p.FileName!=Path.Combine(root,id,runner) || !p.Arguments.StartsWith(id==Runtime.AmdProfile?"run --console series-s ":"play ",StringComparison.Ordinal) ||
+                   p.EnvironmentVariables["VICTORY_HOME"]!=Path.Combine(args[1],"profiles",Runtime.ProfileFor(id)))
                     throw new InvalidDataException(id+" runner or save profile selection");
                 if((p.EnvironmentVariables["PORTPILOT_BUNS28"]=="1")!=(mode==TrainerMode.Buns) ||
                    (mode==TrainerMode.Buns && id!=Runtime.NvidiaProfile))

@@ -1,22 +1,25 @@
 # Kim-GTA6启动器
 
-Windows x64 的社区启动器。一个 EXE 提供 VIctory-NVIDIA 的两个版本，可读取已有游戏与剧情存档，也可选用修改器。
+Windows x64 的社区启动器。一个 EXE 提供 VIctory-NVIDIA 28.03、30.03 和 VIctory-AMD 11.30.8，按显卡推荐，自动查找游戏与剧情存档。
 
 ## 下载和启动
 
 1. 在发布页下载 `Kim-GTA6-Launcher.exe`。[最新发布](https://github.com/p5s4gzrntr-cmyk/Kim-GTA6-Launcher/releases/latest)
 2. 在 Windows 11 x64 上运行启动器。需要支持所选运行项目的 DirectX 12 显卡、对应显卡驱动，以及自己准备的完整游戏目录。首次运行会将组件解压到 `%LOCALAPPDATA%\PortPilot\versions`。玩家无需安装 Rust、Python、Visual Studio 或 Windows SDK。
 3. 启动器会查找连接到电脑的磁盘。找不到时，点击「选文件夹」，或用「选 EXE」指定 `game_scarlett_master.exe`。游戏资源须保留原有目录结构。
-4. 选择 NVIDIA 版本和修改器，点击「启动游戏」。第一次运行可能需要预热着色器。启动失败时可在主界面点击「查看启动日志」。
+4. 选择「自动推荐」或手选运行项目、修改器，点击「启动游戏」。第一次运行可能需要预热着色器。启动失败时可在主界面点击「查看启动日志」。
 
-## NVIDIA 版本和修改器
+## 运行项目和修改器
 
-| VIctory-NVIDIA | 关闭修改器 | 本机 ScriptHook VI · F4 | 中文 VIper · F4 | Buns Menu 0.4.8.5 · F8 |
+| 运行项目 | 关闭修改器 | 本机 ScriptHook VI · F4 | 中文 VIper · F4 | Buns Menu 0.4.8.5 · F8 |
 | --- | --- | --- | --- | --- |
-| 2026.11.28.03（默认） | ✓ | ✓ | ✓ | ✓ |
-| 2026.11.30.03 | ✓ | ✓ | ✓ | — |
+| VIctory-NVIDIA 2026.11.28.03（GeForce 默认） | ✓ | ✓ | ✓ | ✓ |
+| VIctory-NVIDIA 2026.11.30.03 | ✓ | ✓ | ✓ | — |
+| VIctory-AMD 2026.11.30.8（Radeon RX 6000 / 7000 / 9000 系列推荐） | ✓ | — | — | — |
 
-两个版本共用 NVIDIA 的剧情存档和缓存，分别记住修改器选择。关闭修改器会运行对应上游发布的原版 EXE。F1 打开 NVIDIA 画质设置。[上游版本清单](nvidia-upstream.json)
+AMD 原版使用随包的 FidelityFX，初次启动会先翻译着色器再预热已记录的管线。按 F3 查看帧率。Kim 沿用该发行版的自动设置，默认 Series S、30 FPS 上限、帧生成为关。选用 AMD 时，启动器把已有的剧情进度读入 AMD 独立的存档目录，缓存和日志位于 `%LOCALAPPDATA%\PortPilot\profiles\VIctory-AMD`。[AMD 作者发行页](https://github.com/eikkapine/victory-amd/releases/tag/v2026.11.30.8)
+
+两个 NVIDIA 版本共用剧情存档和缓存，分别记住修改器选择。关闭修改器会运行对应上游发布的原版 EXE。F1 打开 NVIDIA 画质设置。[上游版本清单](nvidia-upstream.json)
 
 ## 修改器、画质与存档
 

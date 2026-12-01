@@ -59,6 +59,10 @@ internal static class SaveLibraryTests {
         Check(result.Summary.StartsWith("SARC0000"),"embedded time wins over copied mtime and profile metadata");
         Check(Directory.GetDirectories(Provider(result.Root),"SARC*").Length==3,"legacy and XCL slots included");
         Check(File.ReadAllBytes(Path.Combine(b,"Save Game Data")).SequenceEqual(original),"original progress preserved");
+        var amdData=Path.Combine(h,"profiles","VIctory-AMD","data");
+        var amd=SaveLibrary.Select(h,"VIctory-AMD",Title,amdData,new[]{result.Root},log);
+        Check(amd!=null && amd.Root.StartsWith(Path.Combine(h,"profiles","VIctory-AMD","save-sets")+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase)
+            && amd.Summary.StartsWith("SARC0000"),"AMD reuses the latest story slot in its own save set");
         var again=SaveLibrary.Select(h,"VIctory",Title,old,roots.Concat(new[]{result.Root}),log);
         Check(again.Root==result.Root,"no new working copy when the existing library matches");
         string broken=Write(result.Root,"SARC0000",1850000000,0,2);
