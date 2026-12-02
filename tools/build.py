@@ -8,12 +8,14 @@ import os
 from pathlib import Path
 import shutil
 import struct
+import sys
 import subprocess
 import tempfile
 import zipfile
 
 import amd_panel
 import radeon_presets
+import nvidia_projects
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = ROOT / "components.lock.json"
@@ -26,7 +28,8 @@ NVIDIA_RELEASES = {**EXTRA_NVIDIA, "VIctory-NVIDIA": NVIDIA}
 AMD_PROJECT = "VIctory-AMD"
 AMD = json.loads((ROOT / "amd-upstream.json").read_text(encoding="utf-8"))
 FOXHOUND = json.loads((ROOT / "foxhound-upstream.json").read_text(encoding="utf-8"))
-RELEASES = {**NVIDIA_RELEASES, "Foxhound": FOXHOUND, **RADEON, AMD_PROJECT: AMD}
+EXTRA_PROJECTS = json.loads((ROOT / "extra-projects.json").read_text(encoding="utf-8"))
+RELEASES = {**NVIDIA_RELEASES, "Foxhound": FOXHOUND, **EXTRA_PROJECTS, **RADEON, AMD_PROJECT: AMD}
 PROJECTS = tuple(RELEASES)
 SHARED_COMPONENTS = {"crt", "dxc", "licenses", "VIper", "sources"}
 MOD_SOURCES = {"VIper-0.2.8.zip", "VIper-PortPilot.zip"}
@@ -66,6 +69,7 @@ def pack(folder, output):
     if output == folder or folder in output.parents:
         raise ValueError("Choose an output outside the component directory")
     radeon_presets.verify(folder, RADEON, sha, create=True)
+    nvidia_projects.verify(folder, EXTRA_PROJECTS, sha, create=True)
     if sha(folder / "sources" / MANDY_SOURCE) != MANDY_SHA256:
         raise ValueError("Project Mandy preview source differs from its pin")
     files = sorted((path.relative_to(folder).as_posix(), path)
@@ -78,7 +82,7 @@ def pack(folder, output):
     verify_foxhound(folder)
     if any("buns" in name.lower() for name in names):
         raise ValueError("The retired Buns package must not be distributed")
-    required_sources = MOD_SOURCES | {MANDY_SOURCE} | {project + "-upstream.zip" for project in [AMD_PROJECT, "Foxhound", *RADEON]}
+    required_sources = MOD_SOURCES | {MANDY_SOURCE} | {project + "-upstream.zip" for project in [AMD_PROJECT, "Foxhound", *EXTRA_PROJECTS, *RADEON]}
     for project in NVIDIA_RELEASES:
         required_sources.update((project + ".zip", project + "-upstream.zip"))
     sources = {name[8:] for name in names if name.startswith("sources/") and name.endswith(".zip")}
@@ -133,7 +137,7 @@ def verify(exe, temp, csc, lock):
     subprocess.run([str(exe), "--verify", str(home), str(report)], check=True, timeout=300)
     plans = report.read_text(encoding="utf-8-sig").splitlines()[3:]
     modes = {project: ["Off", "ScriptHook", "VIper"] for project in NVIDIA_RELEASES}
-    for project in [AMD_PROJECT, "Foxhound", *RADEON]:
+    for project in [AMD_PROJECT, "Foxhound", *EXTRA_PROJECTS, *RADEON]:
         modes[project] = ["Off", "VIper"]
     expected = {f"{project} mod={mode}" for project, supported in modes.items() for mode in supported}
     actual = {" ".join(line.split()[:2]) for line in plans}
@@ -145,19 +149,18 @@ def verify(exe, temp, csc, lock):
                                            Path(os.environ["WINDIR"]) / "System32"]))
     radeon_presets.verify(unpacked, RADEON, sha)
     for project in PROJECTS:
-        engine = unpacked / project / RADEON.get(project, {}).get("runner", "victory.exe")
+        engine = unpacked / project / ("jaxe.exe" if project == AMD_PROJECT else RADEON.get(project, {}).get("runner", "victory.exe"))
         run = subprocess.run([str(engine), "--help"], env=env, cwd=engine.parent,
                              capture_output=True, check=True, timeout=45)
         if len(run.stdout + run.stderr) < 50:
             raise ValueError(project + " returned no help")
-        if project in RADEON or project == "Foxhound":
+        if project in RADEON or project in EXTRA_PROJECTS or project == "Foxhound":
             args = subprocess.run([str(engine), "run", "--help"], env=env, cwd=engine.parent,
                                   capture_output=True, check=True, timeout=45)
             if not all(arg in args.stdout + args.stderr for arg in (b"--execute", b"--console")):
                 raise ValueError(f"{project} is missing a required run option")
     # Exercise the shipped official Mandy interface without starting, configuring, or attaching to a title.
     mandy_entry = home / "addons" / "ProjectMandy" / MANDY_SHA256[:24] / "tools/project_mandy.py"
-    import sys
     if sys.version_info >= (3, 10):
         result = subprocess.run([sys.executable, "-E", "-B", str(mandy_entry), "launch", "--help"],
                                 capture_output=True, check=True, timeout=30)
@@ -165,7 +168,8 @@ def verify(exe, temp, csc, lock):
             raise ValueError("Unexpected Project Mandy preview launch interface")
     verify_amd(unpacked)
     verify_foxhound(unpacked)
-    amd_runner = unpacked / AMD_PROJECT / "victory.exe"
+    nvidia_projects.verify(unpacked, EXTRA_PROJECTS, sha)
+    amd_runner = unpacked / AMD_PROJECT / "jaxe.exe"
     for command, option in [("run", "--execute"), ("shaders", "--jobs"), ("warm", "--jobs")]:
         cli = subprocess.run([str(amd_runner), command, "--help"], env=env, cwd=amd_runner.parent,
                              capture_output=True, check=True, timeout=45)
@@ -207,12 +211,18 @@ def verify(exe, temp, csc, lock):
                     "/r:System.IO.Compression.dll",
                     *[str(ROOT / "src" / name) for name in ("Runtime.cs", "Hardware.cs", "AmdRuntime.cs", "AmdPanel.cs", "FoxhoundPanel.cs", "GameLocation.cs", "SaveLibrary.cs", "CrashReport.cs")],
                     "/resource:" + str(temp / "kim-amd-panel.ps1") + ",kim-amd-panel.ps1",
+                    "/resource:" + str(temp / "kim-jaxe-panel.ps1") + ",kim-jaxe-panel.ps1",
                     str(temp / "Build.cs"), str(ROOT / "tests/LaunchLogTests.cs")], check=True)
     subprocess.run([str(log_test), str(temp), str(unpacked)], check=True, timeout=90)
     powershell = Path(os.environ["WINDIR"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
-    subprocess.run([str(powershell), "-NoProfile", "-STA", "-ExecutionPolicy", "RemoteSigned", "-File",
-                    str(ROOT / "tests/AmdPanelTests.ps1"), str(temp / "kim-amd-panel.ps1"), str(temp),
-                    str(log_test), str(exe)], check=True, timeout=60)
+    subprocess.run([sys.executable, str(ROOT / "tests/ReleaseScripts.py"), str(temp), str(unpacked), str(csc)],
+                   check=True, timeout=120)
+    for name in ("amd", "jaxe"):
+        scratch = temp / ("panel-test-" + name)
+        scratch.mkdir()
+        subprocess.run([str(powershell), "-NoProfile", "-STA", "-ExecutionPolicy", "RemoteSigned", "-File",
+                        str(ROOT / "tests/AmdPanelTests.ps1"), str(temp / ("kim-" + name + "-panel.ps1")),
+                        str(scratch), str(log_test), str(exe), name], check=True, timeout=60)
 
 
 def build(component, output, lock):
@@ -241,11 +251,15 @@ def build(component, output, lock):
         metadata.write_text(
             'internal static class Build { internal const string Id="' + lock["manifest_id"] +
             '"; internal const string AmdPanelHash="' + AMD["files"]["VIctory.ps1"] +
+            '"; internal const string JaxePanelHash="' + AMD["files"]["jaxe.ps1"] +
             '"; internal static readonly string[] MandyHosts = {' + ','.join(map(json.dumps, mandy_hosts)) +
             '}; internal static readonly RuntimeRelease[] Releases = {\n    ' +
             ',\n    '.join(entries) + '\n}; }\n', encoding="utf-8")
         with zipfile.ZipFile(component) as archive:
             original = archive.read(AMD_PROJECT + "/VIctory.ps1")
+            jaxe_original = archive.read(AMD_PROJECT + "/jaxe.ps1")
+        jaxe = temp / "kim-jaxe-panel.ps1"
+        jaxe.write_bytes(amd_panel.render(jaxe_original, AMD["files"]["jaxe.ps1"], jaxe=True))
         panel = temp / "kim-amd-panel.ps1"
         panel.write_bytes(amd_panel.render(original, AMD["files"]["VIctory.ps1"]))
         binary = temp / "Kim-GTA6-Launcher.exe"
@@ -256,6 +270,7 @@ def build(component, output, lock):
                         "/win32manifest:" + str(src / "app.manifest"),
                         "/resource:" + str(component) + ",payload.zip",
                         "/resource:" + str(panel) + ",kim-amd-panel.ps1",
+                        "/resource:" + str(jaxe) + ",kim-jaxe-panel.ps1",
                         "/r:System.IO.Compression.dll", "/r:System.Windows.Forms.dll", "/r:System.Web.Extensions.dll",
                         "/r:System.Drawing.dll",
                         *map(str, sorted(src.glob("*.cs"))), str(metadata)], check=True)

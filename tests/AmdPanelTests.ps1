@@ -1,4 +1,4 @@
-﻿param([string]$PanelFile,[string]$Scratch,[string]$Probe,[string]$Launcher)
+﻿param([string]$PanelFile,[string]$Scratch,[string]$Probe,[string]$Launcher,[string]$Variant="amd")
 $ErrorActionPreference = 'Stop'
 function Assert($ok,$message) { if (-not $ok) { throw $message } }
 
@@ -18,9 +18,14 @@ $other = Join-Path $Scratch 'default game'
 foreach ($dir in @($engine,$state,$chosen,$other,(Join-Path $state 'cache'),(Join-Path $state 'data'))) {
     [void][IO.Directory]::CreateDirectory($dir)
 }
+$isJaxe=$Variant -eq 'jaxe'
+$runner=if($isJaxe){'jaxe.exe'}else{'victory.exe'}
+if($isJaxe){
+    [IO.File]::WriteAllText((Join-Path $chosen 'MicrosoftGame.Config'),'<Game><Executable Name="game_scarlett_master.exe"/><TitleId>7952987A</TitleId></Game>')
+}
 $originalGame = Join-Path $chosen 'game_scarlett_master.exe'
 [IO.File]::WriteAllBytes($originalGame,[byte[]]@())
-[IO.File]::WriteAllBytes((Join-Path $engine 'victory.exe'),[byte[]]@())
+[IO.File]::WriteAllBytes((Join-Path $engine $runner),[byte[]]@())
 $cache = Join-Path $state 'cache\existing.fixture'
 [IO.File]::WriteAllText($cache,'existing cache')
 $ini = Join-Path $state 'victory.ini'
@@ -42,14 +47,14 @@ function Get-Process { param($Name) return @() }
 function Start-Process {
     param($FilePath,$WorkingDirectory,$ArgumentList,[switch]$Wait)
     $script:calls += [pscustomobject]@{Exe=$FilePath; Cwd=$WorkingDirectory; Args=$ArgumentList; Wait=[bool]$Wait;
-        Cache=$env:VICTORY_CACHE_DIR; Data=$env:VICTORY_DATA_DIR; Mouse=$env:VICTORY_KBM_PC; Vsync=$env:VICTORY_VSYNC}
+        Cache=$(if($isJaxe){$env:JAXE_CACHE_DIR}else{$env:VICTORY_CACHE_DIR}); Data=$(if($isJaxe){$env:JAXE_DATA_DIR}else{$env:VICTORY_DATA_DIR}); Mouse=$(if($isJaxe){$env:JAXE_KBM_PC}else{$env:VICTORY_KBM_PC}); Vsync=$(if($isJaxe){$env:JAXE_VSYNC}else{$env:VICTORY_VSYNC})}
 }
 function Show-Msg($text,$buttons,$icon) {throw "Unexpected dialog: $text"}
 $hw=[pscustomobject]@{Gen='RDNA3';VramGB=20;RamGB=32;Threads=16;Cpu='fixture';Gpu='RX 7900 XT'}
 $s=Load-Settings
 Assert ($s.GameDir -eq $chosen -and $s.Precompile -eq 'Off' -and $s.Console -eq 'Series X (heavier)') 'Existing ini must win'
 $script:calls=@();Start-Game $s $hw
-Assert ($calls.Count -eq 1 -and $calls[0].Exe -eq (Join-Path $engine 'victory.exe')) 'Off must launch only the runner'
+Assert ($calls.Count -eq 1 -and $calls[0].Exe -eq (Join-Path $engine $runner)) 'Off must launch only the runner'
 Assert ($calls[0].Cwd -eq $engine -and $calls[0].Cache -eq (Join-Path $state 'cache') -and $calls[0].Data -eq $env:KIM_TEST_AMD_DATA) 'Reuse existing engine, cache and save set'
 Assert ($calls[0].Mouse -eq '0' -and $calls[0].Vsync -eq '0' -and $calls[0].Args[2] -eq 'series-x') 'Saved gameplay options'
 Assert ($calls[0].Args[3] -eq ('"'+$originalGame+'"')) 'Original game argument'
@@ -59,7 +64,7 @@ $s.Precompile='On';$env:KIM_AMD_TRAINER='VIper';$env:KIM_AMD_SCOPE='local';$scri
 Start-Game $s $hw
 Assert ($calls.Count -eq 2 -and $calls[0].Wait -and $calls[0].Cwd -eq $engine) 'Only one prep process when enabled'
 $cmd=[IO.File]::ReadAllText($calls[0].Exe)
-Assert ($cmd.Contains('victory.exe shaders') -and $cmd.Contains('victory.exe warm') -and $cmd.Contains('game_scarlett_master.exe')) 'Upstream shader preparation'
+Assert ($cmd.Contains("$runner shaders") -and $cmd.Contains("$runner warm") -and $cmd.Contains('game_scarlett_master.exe')) 'Upstream shader preparation'
 Assert ($calls[1].Args[3] -eq ('"'+[IO.Path]::ChangeExtension($originalGame,'.kim-zh.viper')+'"') -and $calls[1].Data -eq (Join-Path $state 'data')) 'VIper, original local data'
 Assert ([Convert]::ToBase64String($originalIni) -eq [Convert]::ToBase64String([IO.File]::ReadAllBytes($ini))) 'Launching must not rewrite existing preferences'
 Assert ([IO.File]::ReadAllText($cache) -eq 'existing cache') 'Existing cache was touched'

@@ -3,7 +3,7 @@ import hashlib
 from pathlib import Path
 
 
-def render(original, expected):
+def render(original, expected, jaxe=False):
     if hashlib.sha256(original).hexdigest() != expected:
         raise ValueError("VIctory-AMD settings panel differs from its pinned source")
     ps = original.decode("utf-8-sig").replace("\r\n", "\n")
@@ -17,7 +17,8 @@ def render(original, expected):
     # Keep upstream's controls and Get-Tier. Private, per-launch paths separate the
     # read-only engine from the writable user profile on a bundled installation.
     replace("$Root = $PSScriptRoot", "$Root = $env:KIM_AMD_STATE\n$Engine = $env:KIM_AMD_ENGINE")
-    replace("Join-Path $Root 'victory.exe'", "Join-Path $Engine 'victory.exe'")
+    runner = "jaxe.exe" if jaxe else "victory.exe"
+    replace(f"Join-Path $Root '{runner}'", f"Join-Path $Engine '{runner}'")
     ps = ps.replace('$Root\\version.txt', '$Engine\\version.txt')
     replace('"$Root\\fidelityfx"', '"$Engine\\fidelityfx"')
     ps = ps.replace('-WorkingDirectory $Root', '-WorkingDirectory $Engine')
@@ -39,4 +40,6 @@ def render(original, expected):
 """)
     # New-PrepCmd continues to translate from the original game and its shaders.rpf.
     replace('"`"$(Join-Path $s.GameDir $GameExeName)`""', '"`"$game`""')
+    if jaxe:
+        ps = ps.replace("VICTORY_DATA_DIR", "JAXE_DATA_DIR")
     return b"\xef\xbb\xbf" + ps.replace("\n", "\r\n").encode("utf-8")

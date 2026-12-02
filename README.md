@@ -1,6 +1,6 @@
 # Kim-GTA6启动器
 
-Windows x64 的社区启动器。一个 EXE 包含两个 VIctory-NVIDIA 版本、三个 AMD 项目和 Foxhound，按显卡推荐，自动查找游戏与剧情存档。
+Windows x64 的社区启动器。一个 EXE 提供八个运行选项，包含 VIctory-NVIDIA 的两个版本、Foxhound、Hydra、Broadside-RT、jaxe、RAZDA4A ENGINE 和 DexNom，按显卡推荐，自动查找游戏与剧情存档。
 
 ## 下载和启动
 
@@ -16,11 +16,13 @@ Windows x64 的社区启动器。一个 EXE 包含两个 VIctory-NVIDIA 版本�
 | N 卡 · VIctory-NVIDIA 2026.11.30.03 | GeForce 默认，F1 调画质 | 中文 VIper、ScriptHook VI 或关闭 |
 | N 卡 · VIctory-NVIDIA 2026.11.28.03 | 手动选择，F1 调画质 | 中文 VIper、ScriptHook VI 或关闭 |
 | Foxhound v0.8.2 | 原版启动前设置，可沿用本地安装 | 中文 VIper 或关闭 |
+| N / A 卡 · VIctory-Hydra 16.1 | F1 调画质，4 GB 及以下显存使用轻量预设 | 中文 VIper 或关闭 |
+| N 卡 · Broadside-RT test 14 | 启动前按 Enter 沿用设置，C 调设置，P 先预编译再启动 | 中文 VIper 或关闭 |
 | AMD · DexNom RayTime 4ad86927 | AMD 默认，Series X，关闭光线追踪 | 中文 VIper 或关闭 |
-| AMD · RAZDA4A XEN Wave 15 | Series S，原生渲染，8 GB 显存使用低显存预设 | 中文 VIper 或关闭 |
-| AMD · VIctory-AMD 2026.11.30.8 | 原项目设置面板，可选本地安装 | 中文 VIper 或关闭 |
+| AMD · RAZDA4A ENGINE Wave 14 Stable | Series S，原生渲染，8 GB 显存使用低显存预设 | 中文 VIper 或关闭 |
+| AMD · jaxe 2026.12.01.1 | 原项目设置面板，可选本地安装 | 中文 VIper 或关闭 |
 
-两个 NVIDIA 版本共用原来的存档与缓存，分别记住修改器选择。三个 AMD 项目分别使用自己的存档工作目录、缓存和日志。跨项目启动时，Kim 根据完整存档和游戏内的保存时间选择进度，必要时复制到目标项目。在 AMD 项目中选择中文 VIper 后，所选发行包的原版运行器会打开游戏目录中的 VIper 副本，进游戏按 F4 打开菜单。ScriptHook VI 目前仅在两个 NVIDIA 版本中提供。VIctory-AMD 的预热由项目面板中的 **Compile shaders first** 控制。[AMD 作者发行页](https://github.com/eikkapine/victory-amd/releases/tag/v2026.11.30.8)
+两个 NVIDIA 版本共用原来的存档与缓存，分别记住修改器选择。三个 AMD 项目分别使用自己的存档工作目录、缓存和日志。跨项目启动时，Kim 根据完整存档和游戏内的保存时间选择进度，必要时复制到目标项目。在 AMD 项目中选择中文 VIper 后，所选发行包的原版运行器会打开游戏目录中的 VIper 副本，进游戏按 F4 打开菜单。ScriptHook VI 目前仅在两个 NVIDIA 版本中提供。jaxe 的预热由项目面板中的 **Compile shaders first** 控制。[AMD 作者发行页](https://github.com/eikkapine/jaxe/releases/tag/v2026.12.01.1)
 
 ### 使用 Foxhound
 
@@ -28,13 +30,13 @@ Windows x64 的社区启动器。一个 EXE 包含两个 VIctory-NVIDIA 版本�
 
 已有 Foxhound 的玩家可点 **本地项目…**，选同时含有 `Foxhound.exe` 和 `victory.exe` 的目录。内置版和本地版都读取 Foxhound 自己的存档配置、缓存路径以及 `%LOCALAPPDATA%\foxhound\launcher.ini`。Foxhound 的 DLSS 需要在面板里选择 NVIDIA Streamline SDK 所在目录。[Foxhound 发行说明](https://github.com/readmet3xt-lab/foxhound/releases/tag/v0.8.2)
 
-### 使用已部署的 VIctory-AMD
+### 使用已部署的 jaxe 或 VIctory-AMD
 
-选 **AMD · VIctory-AMD**，点 **本地项目… → 选择已部署的 VIctory-AMD 目录…**，选择包含 `victory.exe` 和 `VIctory.ps1` 的项目目录。以后点 **打开项目设置** 即可。关闭 Kim 修改器时直接打开该部署自己的启动面板，沿用它的 `victory.ini`、`cache` 和 `data`。可以直接在面板中选游戏目录。
+选 **AMD · jaxe**，点 **本地项目…**，选择含有 `jaxe.exe` 和 `jaxe.ps1` 的目录。旧部署可选含有 `victory.exe` 和 `VIctory.ps1` 的目录。点击 **打开项目设置** 后，在项目面板中调整画质、键鼠和预热选项。本地部署沿用自己的配置、存档和缓存。
 
 在面板里设好画质、分辨率、主机型号和帧生成，再点 **PLAY**。已有可用缓存时，将 **Compile shaders first** 设为 **Off** 可以跳过启动前预热。新遇到的着色器或更换驱动后的缓存仍可能需要编译。需要手动预热时可点 **Warm Shaders**。
 
-内置 30.8 继续使用 Kim 之前的着色器缓存和剧情存档。选择中文 VIper 时，原版 30.8 面板支持从本地部署加载修改器副本。其他版本或自定义面板可直接用「修改器关闭」打开。要切回内置版本，选 **本地项目… → 使用内置 VIctory-AMD 30.8**。
+内置 jaxe 继续使用 Kim 原来的 AMD 存档目录。jaxe 首次打开会读取旧 `victory.ini`。中文 VIper 支持内置版本及已核验的本地 jaxe 12.01.1、VIctory-AMD 30.8 面板。其他本地版本可选「修改器关闭」使用原项目设置。
 
 ## 修改器、画质与存档
 

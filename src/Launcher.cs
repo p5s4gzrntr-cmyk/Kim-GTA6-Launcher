@@ -11,7 +11,7 @@ using Microsoft.Win32;
 [assembly:System.Reflection.AssemblyTitle("Kim-GTA6启动器")]
 [assembly:System.Reflection.AssemblyDescription("游戏项目选择与启动")]
 [assembly:System.Reflection.AssemblyProduct("Kim-GTA6启动器")]
-[assembly:System.Reflection.AssemblyVersion("1.4.3.0")]
+[assembly:System.Reflection.AssemblyVersion("1.5.0.0")]
 internal sealed class Launcher : Form {
     readonly Hardware hw=new Hardware();readonly ComboBox projects=new ComboBox();readonly ComboBox game=new ComboBox();int searchId;
     readonly ComboBox trainer=new ComboBox();readonly Label status=new Label();readonly Button launch=new Button();
@@ -101,10 +101,11 @@ internal sealed class Launcher : Form {
                     SaveSettings();
                     if(IsDisposed||Disposing)return;
                     if(Runtime.HasSettingsPanel(id)){
-                        status.Text="已打开 "+id+" 设置面板，在面板中点 Play 开始游戏。";
+                        status.Text="已打开 "+Runtime.ProjectName(id)+" 设置面板，在面板中点 Play 开始游戏。";
                         return;
                     }
                     status.Text=id+" 正在启动…"+(saveSummary==null?"":"  ·  "+saveSummary);launch.Enabled=true;
+                    if(id==Runtime.Broadside)status.Text="已打开 Broadside 设置窗口 · Enter 启动，C 调设置，P 先预编译";
                     await WatchGame(proc,id,log,attempt,saveSummary,startedUtc);
                 }
             }catch(Exception ex){
@@ -178,11 +179,11 @@ internal sealed class Launcher : Form {
     void ChooseDeployment(){
         string id=Selected;
         bool fox=id==Runtime.Foxhound;
-        string files=fox ? "Foxhound.exe 和 victory.exe" : "victory.exe 和 VIctory.ps1";
+        string files=fox ? "Foxhound.exe 和 victory.exe" : "jaxe.exe 和 jaxe.ps1，或旧版 victory.exe 和 VIctory.ps1";
         string local=DeploymentFor(id);
         var menu=new ContextMenuStrip();
         var choose=menu.Items.Add("选择已部署的 "+id+" 目录…");
-        var bundled=menu.Items.Add(fox ? "使用内置 "+Runtime.ProjectName(id) : "使用内置 VIctory-AMD 30.8");
+        var bundled=menu.Items.Add(fox ? "使用内置 "+Runtime.ProjectName(id) : "使用内置 jaxe 12.01.1");
         bundled.Enabled=!String.IsNullOrEmpty(local);
         choose.Click+=delegate{
             using(var dialog=new FolderBrowserDialog{Description="选择含 "+files+" 的 "+id+" 安装目录",ShowNewFolderButton=false}){
@@ -221,9 +222,11 @@ internal sealed class Launcher : Form {
             return;
         }
         if(Selected==Runtime.AmdProfile){
-            status.Text=trainerHint+(String.IsNullOrEmpty(amdDeployment) ? "内置 30.8 · 画质、帧生成和着色器预热在启动前设置" : "本地项目 · "+amdDeployment);
+            status.Text=trainerHint+(String.IsNullOrEmpty(amdDeployment) ? "内置 jaxe 12.01.1 · 画质、帧生成和着色器预热在启动前设置" : "本地项目 · "+amdDeployment);
             return;
         }
+        if(Selected==Runtime.Hydra){status.Text=trainerHint+"Hydra 16.1 · F1 调画质 · 4 GB 及以下显存使用轻量预设";return;}
+        if(Selected==Runtime.Broadside){status.Text=trainerHint+"Broadside 原版面板 · Enter 启动，C 调设置，P 先预编译";return;}
         if(Selected==Runtime.DexNom){status.Text=trainerHint+"DexNom RayTime · Series X · 默认关闭光线追踪";return;}
         if(Selected==Runtime.Xen){status.Text=trainerHint+"RAZDA4A XEN · Series S · 8 GB 显存使用低显存预设 · F3 查看帧率";return;}
         status.Text="NVIDIA "+Runtime.Release(Selected).Tag+(mode==TrainerMode.Off?" · 修改器关闭":" · F4 打开修改器")+" · F1 调整画质";
@@ -267,6 +270,18 @@ internal sealed class Launcher : Form {
                 throw new InvalidDataException("Project Mandy accepted an incomplete profile");
             foreach(var id in Runtime.Projects){foreach(TrainerMode mode in Runtime.Modes(id)){bool on=mode==TrainerMode.ScriptHook;
                 var p=Runtime.Plan(root,id,@"C:\示例 游戏\game_scarlett_master.exe",mode,hw,args[1],fixture);
+                if(Runtime.UsesReleaseScript(id)){
+                    string title=@"C:\示例 游戏\game_scarlett_master.exe";
+                    if(mode==TrainerMode.VIper)title=Path.ChangeExtension(title,".kim-zh.viper");
+                    string script=id==Runtime.Hydra && hw.Video>0 && hw.VramGiB<=4?"kim-play-4gb.cmd":"kim-play.cmd";
+                    if(p.WorkingDirectory!=Path.Combine(root,id) || p.FileName!=Path.Combine(Environment.SystemDirectory,"cmd.exe")
+                        || p.Arguments!=@"/d /v:off /c .\"+script || p.EnvironmentVariables["KIM_GAME_TITLE"]!=title
+                        || !File.Exists(Path.Combine(p.WorkingDirectory,script))
+                        || !File.Exists(Path.Combine(p.WorkingDirectory,"D3D12","D3D12Core.dll")))
+                        throw new InvalidDataException("External game or Agility selection: "+id+" "+mode);
+                    lines.Add(id+" mod="+mode+" "+script+" "+title);
+                    continue;
+                }
                 if(id==Runtime.Foxhound){
                     string title=@"C:\示例 游戏\game_scarlett_master.exe";
                     if(mode==TrainerMode.VIper)title=Path.ChangeExtension(title,".kim-zh.viper");

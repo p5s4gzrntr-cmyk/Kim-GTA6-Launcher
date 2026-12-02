@@ -15,6 +15,8 @@ internal sealed class RuntimeRelease {
 internal static class Runtime {
     internal const string NvidiaProfile="VIctory-NVIDIA";
     internal static readonly string[] Projects=Build.Releases.Select(r=>r.Project).ToArray();
+    internal const string Hydra="VIctory-Hydra", Broadside="Broadside-RT";
+    internal static bool UsesReleaseScript(string id){return id==Hydra || id==Broadside;}
     internal const string Foxhound="Foxhound";
     internal static bool HasSettingsPanel(string id){return id==AmdProfile || id==Foxhound;}
     internal const string AmdProfile="VIctory-AMD";
@@ -29,6 +31,10 @@ internal static class Runtime {
         if(release==null)return id;
         if(IsNvidia(id))return "N 卡 · VIctory-NVIDIA "+release.Tag.TrimStart('v');
         if(id==Foxhound)return "Foxhound "+release.Tag;
+        if(id==Hydra)return "N / A 卡 · VIctory-Hydra 16.1";
+        if(id==Broadside)return "N 卡 · Broadside-RT test 14";
+        if(id==AmdProfile)return "AMD · jaxe "+release.Tag.TrimStart('v');
+        if(id==Xen)return "AMD · RAZDA4A ENGINE "+release.Tag;
         if(id==DexNom)return "AMD · DexNom "+release.Tag;
         return "AMD · "+id+" "+release.Tag.TrimStart('v');
     }
@@ -147,6 +153,21 @@ internal static class Runtime {
         env["VICTORY_PC_DXC"]=Path.Combine(dx,"dxc.exe");
         string profile=Path.Combine(home,"profiles",ProfileFor(id));
         env["VICTORY_HOME"]=profile;env["VICTORY_CACHE_DIR"]=Path.Combine(profile,"cache");env["VICTORY_DATA_DIR"]=Path.Combine(profile,"data");env["VICTORY_GAME_DIR"]=dir;
+        if(UsesReleaseScript(id)){
+            bool lowMemory=id==Hydra && hw.Video>0 && hw.Video<=4UL*1024*1024*1024;
+            string script=lowMemory?"kim-play-4gb.cmd":"kim-play.cmd";
+            p.FileName=Path.Combine(Environment.SystemDirectory,"cmd.exe");
+            p.Arguments=@"/d /v:off /c .\"+script;
+            p.CreateNoWindow=id==Hydra;
+            env["KIM_GAME_TITLE"]=game;
+            if(id==Broadside && mod==TrainerMode.VIper)env["VICTORY_ALLOW_MODDED"]="1";
+            if(id==Hydra){
+                env["VICTORY_RUNNER"]=engine;
+                env["VICTORY_MENU_FILE"]=Path.Combine(profile,"victory-settings.txt");
+                string fsr=Path.Combine(root,AmdProfile,"fidelityfx");
+                if(env["VICTORY_FIDELITYFX_DIR"]==null && File.Exists(Path.Combine(fsr,"amd_fidelityfx_framegeneration_dx12.dll")))env["VICTORY_FIDELITYFX_DIR"]=fsr;
+            }
+        }
         if(id==DexNom || id==Xen)AmdRuntime.ConfigureRanked(p,id,game,hw);
         if(mod==TrainerMode.ScriptHook){
             if(!HasScriptHook(scriptHookHome))throw new FileNotFoundException("请选择包含 shvi_core.dll 和 plugins\\trainer.asi 的本地 shvi 文件夹。");
@@ -179,7 +200,7 @@ internal static class Runtime {
         AppendLog(logFile,ProfileFor(id)+" "+release.Tag+" · "+release.Commit);
         if(mod==TrainerMode.VIper)AppendLog(logFile,IsNvidia(id)
             ? "VIper 从 F1 读取输出分辨率、DLSS 模式和 NVIDIA 帧生成倍数。"
-            : "使用所选 AMD 运行器打开 VIper 游戏副本，进游戏后按 F4 打开中文菜单。");
+            : "使用所选运行器打开 VIper 游戏副本，进游戏后按 F4 打开中文菜单。");
         foreach(var key in new[]{"VICTORY_CACHE_DIR","VICTORY_DATA_DIR"})Directory.CreateDirectory(p.EnvironmentVariables[key]);
         if(mod==TrainerMode.VIper)PrepareViper(root,game);
         return Process.Start(p);

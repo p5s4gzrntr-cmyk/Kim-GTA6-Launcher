@@ -9,12 +9,15 @@ using System.Text;
 internal static class AmdPanel {
     internal static bool IsDeployment(string folder) {
         return !String.IsNullOrWhiteSpace(folder) && Path.IsPathRooted(folder)
-            && File.Exists(Path.Combine(folder,"victory.exe")) && File.Exists(Path.Combine(folder,"VIctory.ps1"));
+            && (IsJaxe(folder) || (File.Exists(Path.Combine(folder,"victory.exe")) && File.Exists(Path.Combine(folder,"VIctory.ps1"))));
+    }
+    static bool IsJaxe(string folder) {
+        return File.Exists(Path.Combine(folder,"jaxe.exe")) && File.Exists(Path.Combine(folder,"jaxe.ps1"));
     }
 
-    static string PanelScript(string home) {
+    static string PanelScript(string home,bool jaxe) {
         byte[] bytes;
-        using(var source=Assembly.GetExecutingAssembly().GetManifestResourceStream("kim-amd-panel.ps1"))
+        using(var source=Assembly.GetExecutingAssembly().GetManifestResourceStream(jaxe?"kim-jaxe-panel.ps1":"kim-amd-panel.ps1"))
         using(var buffer=new MemoryStream()){source.CopyTo(buffer);bytes=buffer.ToArray();}
         string id;
         using(var hash=SHA256.Create())id=BitConverter.ToString(hash.ComputeHash(bytes)).Replace("-","");
@@ -33,23 +36,24 @@ internal static class AmdPanel {
     internal static ProcessStartInfo Plan(string components,string deployment,string game,TrainerMode mode,string home) {
         bool local=!String.IsNullOrEmpty(deployment);
         string engine=local ? deployment : Path.Combine(components,Runtime.AmdProfile);
-        if(!IsDeployment(engine))throw new DirectoryNotFoundException("找不到 VIctory-AMD 的 victory.exe 和 VIctory.ps1。请重新选择原项目目录，或切回内置项目。");
-        string original=Path.Combine(engine,"VIctory.ps1");
+        if(!IsDeployment(engine))throw new DirectoryNotFoundException("找不到 jaxe 或 VIctory-AMD 的运行器和同名设置脚本。请重新选择原项目目录，或切回内置项目。");
+        bool jaxe=IsJaxe(engine);
+        string original=Path.Combine(engine,jaxe?"jaxe.ps1":"VIctory.ps1");
         if(local && mode==TrainerMode.Off){
-            string cmd=Path.Combine(engine,"VIctory Launcher.cmd");
+            string cmd=Path.Combine(engine,jaxe?"jaxe Launcher.cmd":"VIctory Launcher.cmd");
             if(File.Exists(cmd))return new ProcessStartInfo(cmd){WorkingDirectory=engine,UseShellExecute=true,WindowStyle=ProcessWindowStyle.Hidden};
             return Powershell(original,engine);
         }
         if(local){
             using(var input=File.OpenRead(original))
             using(var hash=SHA256.Create()){
-                if(!String.Equals(BitConverter.ToString(hash.ComputeHash(input)).Replace("-",""),Build.AmdPanelHash,StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidOperationException("这个本地面板与内置 30.8 不同。选择「修改器关闭」可打开它自己的面板；使用 Kim 的 VIper 可切回内置 30.8。");
+                if(!String.Equals(BitConverter.ToString(hash.ComputeHash(input)).Replace("-",""),jaxe?Build.JaxePanelHash:Build.AmdPanelHash,StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("该本地设置面板的版本尚未验证。选择「修改器关闭」可使用原面板，也可以在内置 jaxe 中选择 VIper。");
             }
         }
         string state=local ? engine : Path.Combine(home,"profiles",Runtime.AmdProfile);
         Directory.CreateDirectory(state);
-        var start=Powershell(PanelScript(home),engine);
+        var start=Powershell(PanelScript(home,jaxe),engine);
         var env=start.EnvironmentVariables;
         env["KIM_AMD_STATE"]=state;env["KIM_AMD_ENGINE"]=engine;
         env["KIM_AMD_GAME"]=!String.IsNullOrWhiteSpace(game) && Path.IsPathRooted(game) && File.Exists(game) ? Path.GetDirectoryName(game) : "";

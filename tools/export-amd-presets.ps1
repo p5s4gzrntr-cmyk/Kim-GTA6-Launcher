@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 
 # Read only the pinned release's default settings and its pure hardware preset function.
 $pins = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../amd-upstream.json') -Raw | ConvertFrom-Json
-if ((Get-FileHash -LiteralPath $Launcher -Algorithm SHA256).Hash -ne $pins.files.'VIctory.ps1') {
+if ((Get-FileHash -LiteralPath $Launcher -Algorithm SHA256).Hash -ne $pins.files.'jaxe.ps1') {
     throw 'The AMD launcher does not match the pinned release.'
 }
 $tokens = $null
@@ -30,7 +30,7 @@ function Get-Preset([int]$VramGB, [int]$RamGB, [int]$Threads, [string]$Generatio
     $values = @{}
     foreach ($group in @($Base, $selected.Env)) {
         foreach ($key in $group.Keys) {
-            if ($key -notmatch '^(VICTORY_|MIMALLOC_)[A-Z0-9_]+$') { throw "Unexpected AMD setting: $key" }
+            if ($key -notmatch '^(JAXE_|MIMALLOC_)[A-Z0-9_]+$') { throw "Unexpected AMD setting: $key" }
             $values[$key] = [Convert]::ToString($group[$key], [Globalization.CultureInfo]::InvariantCulture)
         }
     }
