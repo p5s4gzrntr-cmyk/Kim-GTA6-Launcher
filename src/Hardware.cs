@@ -29,15 +29,15 @@ internal sealed class Hardware {
         get { return Vendor==0x1002 && System.Text.RegularExpressions.Regex.IsMatch(Gpu,@"\bRX\s*[679]\d{3}(?!\d)",
                     System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant); }
     }
-    public string Recommended { get { return Vendor==0x1002 ? Runtime.DexNom : Runtime.NvidiaCurrent; } }
+    public string Recommended { get { return Vendor==0x1002 ? Runtime.AmdProfile : Runtime.Darner; } }
     public string Reason {
         get {
             bool rtx=Vendor==0x10de && Gpu.IndexOf("RTX",StringComparison.OrdinalIgnoreCase)>=0;
             string reason;
             if(Vendor==0x1002){
-                reason="检测到 AMD 显卡，默认选择 DexNom RayTime，可手动切换其他 AMD 项目。";
+                reason="检测到 AMD 显卡，默认选择 jaxe，可在项目面板中调整 FSR 和画质。";
             }else if(rtx){
-                reason="检测到 GeForce RTX，默认选择 NVIDIA 30.03，可在 F1 菜单调整 DLSS。";
+                reason="检测到 GeForce RTX，默认选择 Darner，可在 F1 菜单调整 DLSS。";
             }else{
                 reason="可手动选择运行项目。AMD 版面向 Radeon RX 6000、7000 和 9000 系列。";
             }

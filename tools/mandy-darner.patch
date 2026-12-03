@@ -1,0 +1,65 @@
+--- a/apps/darner/src/run.rs
++++ b/apps/darner/src/run.rs
+@@ -871,6 +871,10 @@
+         println!("display        the power plan's own screen timeout (DARNER_KEEP_AWAKE=0)");
+         None
+     };
++    #[cfg(all(windows, feature = "kim-mandy"))]
++    if std::env::var_os("KIM_PROJECT_MANDY").as_deref() == Some(std::ffi::OsStr::new("1")) {
++        kim_mandy::title_ready(image.base(), image.info().size_of_image as u64, exe)?;
++    }
+     // SAFETY: imports are bound; from here on we run title code.
+     let main = unsafe { Arc::new(image).spawn_main(dlls)? };
+     let code = main
+@@ -2148,3 +2152,7 @@
+         .map(|i| u8::from_str_radix(&s[i..i + 2], 16).map_err(anyhow::Error::from))
+         .collect()
+ }
++
++#[cfg(all(windows, feature = "kim-mandy"))]
++#[path = "kim_mandy.rs"]
++mod kim_mandy;
+--- a/apps/darner/Cargo.toml
++++ b/apps/darner/Cargo.toml
+@@ -28,6 +28,7 @@
+ windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_Console", "Win32_System_LibraryLoader", "Win32_Storage_FileSystem", "Win32_System_SystemInformation", "Win32_Security", "Win32_System_Threading","Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
+ 
+ [features]
++kim-mandy = []
+ # Debug-level logs and the debugging switches (frame capture, stack dumps,
+ # the host debug layer, scripted keys). Off in a plain release build.
+ diagnostics = [
+--- /dev/null
++++ b/apps/darner/src/kim_mandy.rs
+@@ -0,0 +1,31 @@
++// The group addon uses Darner's own mapped game and the packaged ScriptHook ABI.
++use std::{ffi::c_void, os::windows::ffi::OsStrExt, path::Path};
++
++#[repr(C)]
++struct TitleInfo {
++    struct_size: u32,
++    version: u32,
++    image: *mut c_void,
++    image_size: u64,
++    exe_path: *const u16,
++}
++
++#[link(name = "shvi_core", kind = "raw-dylib")]
++unsafe extern "C" {
++    fn victory_on_title_mapped(info: *const TitleInfo) -> i32;
++}
++
++pub(super) fn title_ready(base: usize, size: u64, game: &Path) -> anyhow::Result<()> {
++    let name: Vec<u16> = game.as_os_str().encode_wide().chain(Some(0)).collect();
++    let info = TitleInfo {
++        struct_size: std::mem::size_of::<TitleInfo>() as u32,
++        version: 1,
++        image: base as *mut c_void,
++        image_size: size,
++        exe_path: name.as_ptr(),
++    };
++    // The mapped-title callback returns before Darner starts the game thread.
++    let status = unsafe { victory_on_title_mapped(&info) };
++    anyhow::ensure!(status == 0, "Project Mandy refused the game (status {status})");
++    Ok(())
++}

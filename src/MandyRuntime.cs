@@ -9,10 +9,10 @@ using System.Text;
 using System.Web.Script.Serialization;
 
 internal static class MandyRuntime {
-    internal const string Source = "ProjectMandy-v0.1.0-preview.1-source.zip";
-    internal const string SourceHash = "9d86005243323f1663410c8f91b6eb736c75c50bf5bdd7755e87bfe615b40a24";
+    internal const string Source = "ProjectMandy-v0.1.0-preview.1-portable-source.zip";
+    internal const string SourceHash = "b2fc8966e8c91b6fd486381219c9e854ca7aacaedf7a562bc0d29acaf5b49342";
     const string EntryHash = "32b669b8d753098adeeadb2bb89aede12895b1ca5b2cd6efa5f3da897a4f0f35";
-    internal const string ProfileDefault = @"D:\XValkyrie-cache\ProjectMandy\profiles\victory.json";
+    internal static readonly string ProfileDefault = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ProjectMandy","profiles","victory.json");
 
     static string Digest(Stream stream) {
         using (var hash=SHA256.Create()) return BitConverter.ToString(hash.ComputeHash(stream)).Replace("-","").ToLowerInvariant();
@@ -88,7 +88,7 @@ internal static class MandyRuntime {
         if(!File.Exists(path) || new FileInfo(path).Length>256*1024)return false;
         // Git on Windows can check out the same source with CRLF instead of LF.
         var content=Encoding.UTF8.GetBytes(File.ReadAllText(path,Encoding.UTF8).Replace("\r\n","\n"));
-        using(var stream=new MemoryStream(content)) return Digest(stream)==EntryHash;
+        using(var stream=new MemoryStream(content)) { var hash=Digest(stream); return hash==EntryHash || hash=="3f08c98d99d13b0aa54af4f9c6cb9065646575ce7caf120afa934ab914299556"; }
     }
     static bool LocalFile(string path) {
         return !String.IsNullOrWhiteSpace(path) && Path.IsPathRooted(path) && !path.StartsWith(@"\\",StringComparison.Ordinal) && File.Exists(path);

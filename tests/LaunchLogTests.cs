@@ -45,22 +45,6 @@ internal static class LaunchLogTests {
     }
 
 
-    static void CheckAmdViper(string root,string id,string game,Hardware card,string home) {
-        var modes=Runtime.Modes(id);
-        Check(modes.Length==2 && modes[0]==TrainerMode.Off && modes[1]==TrainerMode.VIper,"AMD menu choices: "+id);
-        var stock=Runtime.Plan(root,id,game,TrainerMode.Off,card,home);
-        var mod=Runtime.Plan(root,id,game,TrainerMode.VIper,card,home);
-        string copy=Path.ChangeExtension(game,".kim-zh.viper");
-        Check(mod.FileName==stock.FileName && mod.WorkingDirectory==stock.WorkingDirectory
-            && mod.Arguments==stock.Arguments.Replace(Runtime.Quote(game),Runtime.Quote(copy))
-            && mod.Arguments.Contains(Runtime.Quote(copy)),"AMD VIper must open the copy with the stock CLI: "+id);
-        foreach(string key in new[]{"VICTORY_GAME_DIR","VICTORY_HOME","VICTORY_DATA_DIR","VICTORY_CACHE_DIR","VICTORY_FIDELITYFX_DIR"})
-            Check(mod.EnvironmentVariables[key]==stock.EnvironmentVariables[key],"AMD VIper changed "+key+" on "+id);
-        Check(mod.EnvironmentVariables["PORTPILOT_SHVI"]==null && !mod.Arguments.Contains("--dlss"),"AMD VIper inherited NVIDIA options");
-        try{Runtime.Plan(root,id,game,TrainerMode.ScriptHook,card,home);throw new Exception("Unsupported AMD ScriptHook accepted");}
-        catch(ArgumentException){}
-    }
-
     static void CheckAmd(string root,string home,string temp) {
         var card=new Hardware{Vendor=0x1002,Gpu="AMD Radeon RX 7600",Video=8UL<<30};
         string id=Runtime.AmdProfile;
@@ -95,45 +79,16 @@ internal static class LaunchLogTests {
         File.Copy(Path.Combine(root,id,"VIctory.ps1"),Path.Combine(local,"VIctory.ps1"),true);
         var mod=Runtime.Plan(root,id,"",TrainerMode.VIper,card,home,null,local);
         Check(mod.EnvironmentVariables["KIM_AMD_STATE"]==local && mod.WorkingDirectory==local && mod.EnvironmentVariables["KIM_AMD_SCOPE"]=="local","VIper must reuse local installation");
-        Check(card.Recommended==Runtime.DexNom,"Radeon recommendation");
+        Check(card.Recommended==Runtime.AmdProfile,"Radeon recommendation");
         card.Vendor=0x10de;card.Gpu="NVIDIA GeForce RTX 5070 Ti";
-        Check(card.Recommended==Runtime.NvidiaCurrent,"GeForce recommendation");
+        Check(card.Recommended==Runtime.Darner,"GeForce recommendation");
         Console.WriteLine("OK AMD native launcher, local installs, preserved preferences and original save paths");
-    }
-    static void CheckRankedRadeon(string root, string home) {
-        var card = new Hardware { Vendor=0x1002, Gpu="Radeon RX 7600", Video=8UL<<30 };
-        string game=Path.Combine(home,"我的 游戏 & 进度","game_scarlett_master.exe");
-        foreach (string id in new[]{Runtime.DexNom,Runtime.Xen}) {
-            var plan=Runtime.Plan(root,id,game,TrainerMode.Off,card,home);
-            var env=plan.EnvironmentVariables;
-            string profile=Path.Combine(home,"profiles",id);
-            Check(env["VICTORY_HOME"]==profile && env["VICTORY_DATA_DIR"]==Path.Combine(profile,"data")
-                 && env["VICTORY_CACHE_DIR"]==Path.Combine(profile,"cache"),"Radeon project profiles must be isolated");
-            string engine=plan.FileName;
-            Runtime.ApplyLaunchLog(plan,id,null);
-            Check(engine==plan.FileName,"A missing log must retain the original Radeon runner");
-            if (id==Runtime.DexNom) {
-                Check(plan.Arguments=="run "+Runtime.Quote(game)+" --execute --console series-x"
-                    && env["VICTORY_RAY_TRACING"]=="0","RayTime official preset");
-            } else {
-                Check(plan.Arguments=="run --console series-s "+Runtime.Quote(game)+" --execute"
-                    && Path.GetFileName(engine)=="RAZDA4A_XEN.exe" && env["VICTORY_TEXTURE_KEEP_PERCENT"]=="54"
-                    && env["VICTORY_FIDELITYFX_DIR"]==Path.Combine(root,id,"fidelityfx")
-                    && env["VICTORY_FIDELITYFX_FRAMEGEN"]=="0","XEN 8 GB native preset");
-                card.Video=16UL<<30;
-                var high=Runtime.Plan(root,id,game,TrainerMode.Off,card,home).EnvironmentVariables;
-                Check(high["VICTORY_TEXTURE_KEEP_PERCENT"]==null && high["VICTORY_SUBMIT_FRAMES"]=="2"
-                    && high["VICTORY_SEGMENT_TIGHT"]=="92","XEN balanced preset");
-            }
-            CheckAmdViper(root,id,game,card,home);
-        }
-        Console.WriteLine("OK two ranked Radeon engines, independent saves, native presets and missing-log fallback");
     }
     static void CheckFoxhound(string root,string fixture) {
         const string id=Runtime.Foxhound;
         string gameDir=Directory.CreateDirectory(Path.Combine(fixture,"new 游戏 & test")).FullName;
         string game=Path.Combine(gameDir,GameLocation.FileName);
-        string modded=Path.ChangeExtension(game,".kim-zh.viper");
+        string modded=Path.ChangeExtension(game,ViperCopy.Extension);
         string ini=Path.Combine(gameDir,"launcher.ini");
         File.WriteAllText(game,"fixture");
         var card=new Hardware();
@@ -177,19 +132,29 @@ internal static class LaunchLogTests {
         string fixture=Directory.CreateDirectory(Path.Combine(args[0],"log-test-"+Guid.NewGuid().ToString("N"))).FullName;
         string home=Path.Combine(fixture,"user"), temp=Path.Combine(fixture,"temp");
         CheckAmd(args[1],home,temp);
-        CheckRankedRadeon(args[1],home);
         CheckFoxhound(args[1],fixture);
-        const string id="VIctory-NVIDIA";
+        const string id=Runtime.NvidiaProfile;
+        foreach(string retired in new[]{Runtime.NvidiaProfile,Runtime.Hydra,Runtime.Xen}) {
+            Check(Runtime.Release(retired)==null && !Directory.Exists(Path.Combine(args[1],retired)), "Retired engine in the catalogue or payload: "+retired);
+        }
         string primary=Path.Combine(home,"profiles",id,"logs");
         string alternate=Path.Combine(temp,"PortPilot","profiles",id,"logs");
         string game=Path.Combine(fixture,"game_scarlett_master.exe");
         string first=Runtime.NewLaunchLog(id,TrainerMode.Off,home,temp);
         Check(Path.GetDirectoryName(first)==primary && File.Exists(first),"Normal profile log");
-        CheckRunner(args[1],id,home,game,first,"victory.exe");
-        const string newer="VIctory-NVIDIA-11.30.03";
+        const string newer=Runtime.Darner;
+        string legacyPrefs=Path.Combine(home,"profiles",id,"victory-settings.txt");
+        string darnerPrefs=Path.Combine(home,"profiles",id,"darner-settings.txt");
+        File.WriteAllText(legacyPrefs,"VICTORY_MENU_FRAMEGEN=6\nVICTORY_PAD_BUTTONS=A\nVICTORY_THIN=9\n");
+        Runtime.ImportDarnerPreferences(home,Path.Combine(temp,"empty-native"));
+        Check(File.ReadAllText(darnerPrefs).Contains("DARNER_MENU_FRAMEGEN=6") && !File.ReadAllText(darnerPrefs).Contains("THIN"),
+              "Only saved user preferences should migrate");
+        File.WriteAllText(darnerPrefs,"DARNER_MENU_FRAMEGEN=2");
+        Runtime.ImportDarnerPreferences(home,Path.Combine(temp,"empty-native"));
+        Check(File.ReadAllText(darnerPrefs)=="DARNER_MENU_FRAMEGEN=2","Preserve existing Darner settings");
         string latestLog=Runtime.NewLaunchLog(newer,TrainerMode.Off,home,temp);
         Check(Path.GetDirectoryName(latestLog)==primary,"NVIDIA releases share the profile log directory");
-        CheckRunner(args[1],newer,home,game,latestLog,"victory.exe");
+        CheckRunner(args[1],newer,home,game,latestLog,"darner.exe");
         string format=new DriveInfo(Path.GetPathRoot(fixture)).DriveFormat;
         if(format=="NTFS" || format=="ReFS"){
             WithWriteDenied(primary,delegate{
@@ -197,15 +162,14 @@ internal static class LaunchLogTests {
                 Check(Path.GetDirectoryName(log)==alternate && File.Exists(log),"Access denied fallback");
                 Runtime.AppendLog(log,"test marker");
                 Check(File.ReadAllText(log).Contains("test marker"),"Fallback log did not accept writes");
-                CheckRunner(args[1],id,home,game,log,"victory-trainer.exe");
                 string latestFallback=Runtime.NewLaunchLog(newer,TrainerMode.Off,home,temp);
                 Check(Path.GetDirectoryName(latestFallback)==alternate,"New release uses fallback log");
-                CheckRunner(args[1],newer,home,game,latestFallback,"victory-trainer.exe");
+                CheckRunner(args[1],newer,home,game,latestFallback,"darner.exe");
                 WithWriteDenied(alternate,delegate{
                     string none=Runtime.NewLaunchLog(id,TrainerMode.Off,home,temp);
                     Check(none==null,"Both log directories refused writes");
                     Runtime.AppendLog(none,"optional");
-                    CheckRunner(args[1],id,home,game,none,"victory-trainer.exe");
+                    CheckRunner(args[1],newer,home,game,none,"darner.exe");
                 });
             });
         }

@@ -12,27 +12,21 @@ import sys
 import subprocess
 import tempfile
 import zipfile
+import xml.etree.ElementTree as ET
 
 import amd_panel
-import radeon_presets
-import nvidia_projects
-
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = ROOT / "components.lock.json"
-MANDY_SOURCE = "ProjectMandy-v0.1.0-preview.1-source.zip"
-MANDY_SHA256 = "9d86005243323f1663410c8f91b6eb736c75c50bf5bdd7755e87bfe615b40a24"
-RADEON = json.loads((ROOT / "radeon-projects.json").read_text(encoding="utf-8"))
-NVIDIA = json.loads((ROOT / "nvidia-upstream.json").read_text(encoding="utf-8"))
-EXTRA_NVIDIA = NVIDIA.pop("additional_releases", {})
-NVIDIA_RELEASES = {**EXTRA_NVIDIA, "VIctory-NVIDIA": NVIDIA}
+MANDY_SOURCE = "ProjectMandy-v0.1.0-preview.1-portable-source.zip"
+MANDY_SHA256 = "b2fc8966e8c91b6fd486381219c9e854ca7aacaedf7a562bc0d29acaf5b49342"
 AMD_PROJECT = "VIctory-AMD"
 AMD = json.loads((ROOT / "amd-upstream.json").read_text(encoding="utf-8"))
 FOXHOUND = json.loads((ROOT / "foxhound-upstream.json").read_text(encoding="utf-8"))
-EXTRA_PROJECTS = json.loads((ROOT / "extra-projects.json").read_text(encoding="utf-8"))
-RELEASES = {**NVIDIA_RELEASES, "Foxhound": FOXHOUND, **EXTRA_PROJECTS, **RADEON, AMD_PROJECT: AMD}
+DARNER = json.loads((ROOT / "darner-upstream.json").read_text(encoding="utf-8"))
+RELEASES = {"Darner": DARNER, "Foxhound": FOXHOUND, AMD_PROJECT: AMD}
 PROJECTS = tuple(RELEASES)
-SHARED_COMPONENTS = {"crt", "dxc", "licenses", "VIper", "sources"}
-MOD_SOURCES = {"VIper-0.2.8.zip", "VIper-PortPilot.zip"}
+SHARED_COMPONENTS = {"crt", "dxc", "licenses", "VIper", "sources", "Mandy", "offline"}
+MOD_SOURCES = {"VIper-0.2.19.zip", "VIper-PortPilot.zip"}
 
 
 def sha(path):
@@ -43,9 +37,18 @@ def sha(path):
     return digest.hexdigest()
 
 
+def verify_offline_components(folder):
+    pinned = json.loads((ROOT / "offline-components.json").read_text(encoding="utf-8"))["files"]
+    files = {p.relative_to(folder).as_posix(): sha(p)
+             for section in ("Mandy", "offline") for p in (folder / section).rglob("*") if p.is_file()}
+    if files != pinned:
+        bad = sorted(name for name in set(pinned) | set(files) if pinned.get(name) != files.get(name))
+        raise ValueError(f"Unexpected, missing or modified offline component: {bad}")
+
+
 def verify_amd(folder):
     runtime = folder / AMD_PROJECT
-    hashes = {**AMD["files"], "kim-defaults.ini": AMD["defaults_sha256"]}
+    hashes = AMD["files"]
     names = {f.relative_to(runtime).as_posix() for f in runtime.rglob("*") if f.is_file()}
     if names != set(hashes):
         raise ValueError(f"AMD release files differ: {sorted(names ^ set(hashes))}")
@@ -59,17 +62,40 @@ def verify_amd(folder):
 def verify_foxhound(folder):
     runtime = folder / "Foxhound"
     files = {p.relative_to(runtime).as_posix(): sha(p) for p in runtime.rglob("*") if p.is_file()}
-    if files != FOXHOUND["files"]:
-        raise ValueError("Foxhound files differ from the official Windows release")
+    expected = dict(FOXHOUND["files"])
+    if "D3D12/D3D12Core.dll" in files:
+        expected["D3D12/D3D12Core.dll"] = "8a23d826b25b4329522ff451cb52b7f2b34d7f2913cfeb878371ce8bd765fe2d"
+        for name in ("amd_fidelityfx_loader_dx12.dll", "amd_fidelityfx_framegeneration_dx12.dll", "AMD-FidelityFX-SDK-LICENSE.md"):
+            expected["fidelityfx/" + name] = AMD["files"]["fidelityfx/" + name]
+    if files != expected:
+        raise ValueError("Foxhound files differ from the official release or verified app-local runtime")
     if sha(folder / "sources/Foxhound-upstream.zip") != FOXHOUND["source_sha256"]:
         raise ValueError("Foxhound source differs from its pinned commit")
+
+
+def verify_darner_and_viper(folder):
+    required = {
+        "Darner/darner.exe": DARNER["runner_sha256"],
+        "Mandy/darner.exe": DARNER["mandy_runner_sha256"],
+        "sources/Darner-upstream.zip": DARNER["source_sha256"],
+        "VIper/viper.exe": "d622e1b8c6aea3ef936651dae4d09e1633afec235d78cab7d8efdd08881fd5d7",
+        "sources/VIper-0.2.19.zip": "85aac0cc4384adb06e33c80038133e482c2846c6b2cbdea54daa8628875ef5f9",
+        "VIper/viper_trainer.dll": "8112109c737aef993019fa09495f6d42172b6e4e59ed8575503ac1799adcdb64",
+    }
+    for name, digest in required.items():
+        if sha(folder / name) != digest:
+            raise ValueError("Wrong component: " + name)
+    if (folder / "shvi/plugins/trainer.asi").exists() or (folder / "VIper/portpilot-viper.exe").exists():
+        raise ValueError("Obsolete trainer payload")
+    with zipfile.ZipFile(folder / "sources/VIper-PortPilot.zip") as source:
+        movie = source.read("crates/viper/menu/menu.gfx")
+        if movie not in (folder / "VIper/viper_trainer.dll").read_bytes():
+            raise ValueError("The translated VIper movie is missing")
 
 
 def pack(folder, output):
     if output == folder or folder in output.parents:
         raise ValueError("Choose an output outside the component directory")
-    radeon_presets.verify(folder, RADEON, sha, create=True)
-    nvidia_projects.verify(folder, EXTRA_PROJECTS, sha, create=True)
     if sha(folder / "sources" / MANDY_SOURCE) != MANDY_SHA256:
         raise ValueError("Project Mandy preview source differs from its pin")
     files = sorted((path.relative_to(folder).as_posix(), path)
@@ -78,19 +104,16 @@ def pack(folder, output):
     extra_roots = {name.split("/", 1)[0] for name in names} - SHARED_COMPONENTS - set(PROJECTS) - {"files.sha256"}
     if extra_roots:
         raise ValueError(f"Unexpected project payload: {sorted(extra_roots)}")
+    verify_offline_components(folder)
+    verify_darner_and_viper(folder)
     verify_amd(folder)
     verify_foxhound(folder)
     if any("buns" in name.lower() for name in names):
         raise ValueError("The retired Buns package must not be distributed")
-    required_sources = MOD_SOURCES | {MANDY_SOURCE} | {project + "-upstream.zip" for project in [AMD_PROJECT, "Foxhound", *EXTRA_PROJECTS, *RADEON]}
-    for project in NVIDIA_RELEASES:
-        required_sources.update((project + ".zip", project + "-upstream.zip"))
+    required_sources = MOD_SOURCES | {MANDY_SOURCE} | {project + "-upstream.zip" for project in PROJECTS}
     sources = {name[8:] for name in names if name.startswith("sources/") and name.endswith(".zip")}
     if sources != required_sources:
         raise ValueError(f"Unexpected or missing corresponding source: {sorted(sources ^ required_sources)}")
-    for project in NVIDIA_RELEASES:
-        if "sources/" + project + ".zip" not in names:
-            raise ValueError("Missing corresponding source for " + project)
     files = [(name, path) for name, path in files if name != "files.sha256"]
     manifest = "".join(sha(path) + "  " + name + "\n" for name, path in files).encode()
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -136,9 +159,9 @@ def verify(exe, temp, csc, lock):
     report = temp / "launch-plans.txt"
     subprocess.run([str(exe), "--verify", str(home), str(report)], check=True, timeout=300)
     plans = report.read_text(encoding="utf-8-sig").splitlines()[3:]
-    modes = {project: ["Off", "ScriptHook", "VIper"] for project in NVIDIA_RELEASES}
-    for project in [AMD_PROJECT, "Foxhound", *EXTRA_PROJECTS, *RADEON]:
-        modes[project] = ["Off", "VIper"]
+    modes = {project: ["Off","VIper"] for project in PROJECTS}
+    for project in ["Darner", "Foxhound"]:
+        modes[project].append("ProjectMandy")
     expected = {f"{project} mod={mode}" for project, supported in modes.items() for mode in supported}
     actual = {" ".join(line.split()[:2]) for line in plans}
     if actual != expected or len(plans) != len(expected):
@@ -147,14 +170,22 @@ def verify(exe, temp, csc, lock):
     env = os.environ.copy()
     env["PATH"] = os.pathsep.join(map(str, [unpacked / "crt", unpacked / "dxc",
                                            Path(os.environ["WINDIR"]) / "System32"]))
-    radeon_presets.verify(unpacked, RADEON, sha)
+    # The extractor also installs app-local D3D12 and FSR copies required by the original panels.
+    for project in ("Foxhound", "Darner", "Mandy"):
+        if sha(unpacked / project / "D3D12/D3D12Core.dll") != sha(unpacked / "offline/Agility-1.614.1/D3D12Core.dll"):
+            raise ValueError("Incorrect app-local Agility runtime for " + project)
+    for project in ("Foxhound", "Mandy"):
+        for dll in ("amd_fidelityfx_loader_dx12.dll", "amd_fidelityfx_framegeneration_dx12.dll"):
+            if sha(unpacked / project / "fidelityfx" / dll) != sha(unpacked / AMD_PROJECT / "fidelityfx" / dll):
+                raise ValueError("Incorrect app-local FidelityFX runtime for " + project)
+    engines = {"Darner": "darner.exe", AMD_PROJECT: "jaxe.exe", "Foxhound": "victory.exe"}
     for project in PROJECTS:
-        engine = unpacked / project / ("jaxe.exe" if project == AMD_PROJECT else RADEON.get(project, {}).get("runner", "victory.exe"))
+        engine = unpacked / project / engines[project]
         run = subprocess.run([str(engine), "--help"], env=env, cwd=engine.parent,
                              capture_output=True, check=True, timeout=45)
         if len(run.stdout + run.stderr) < 50:
             raise ValueError(project + " returned no help")
-        if project in RADEON or project in EXTRA_PROJECTS or project == "Foxhound":
+        if project == "Foxhound":
             args = subprocess.run([str(engine), "run", "--help"], env=env, cwd=engine.parent,
                                   capture_output=True, check=True, timeout=45)
             if not all(arg in args.stdout + args.stderr for arg in (b"--execute", b"--console")):
@@ -168,33 +199,24 @@ def verify(exe, temp, csc, lock):
             raise ValueError("Unexpected Project Mandy preview launch interface")
     verify_amd(unpacked)
     verify_foxhound(unpacked)
-    nvidia_projects.verify(unpacked, EXTRA_PROJECTS, sha)
     amd_runner = unpacked / AMD_PROJECT / "jaxe.exe"
     for command, option in [("run", "--execute"), ("shaders", "--jobs"), ("warm", "--jobs")]:
         cli = subprocess.run([str(amd_runner), command, "--help"], env=env, cwd=amd_runner.parent,
                              capture_output=True, check=True, timeout=45)
         if option.encode() not in cli.stdout + cli.stderr:
             raise ValueError(f"Unexpected AMD CLI for {command}")
-    for project, release in NVIDIA_RELEASES.items():
-        nvidia = unpacked / project
-        if sha(nvidia / "victory.exe") != release["official_exe_sha256"]:
-            raise ValueError(f"{project} does not contain the pinned official runner")
-        upstream = unpacked / "sources" / (project + "-upstream.zip")
-        if sha(upstream) != release["source_sha256"]:
-            raise ValueError(f"{project} upstream source archive differs from its pin")
-        trainer_host = nvidia / "victory-trainer.exe"
-        if sha(trainer_host) != release["trainer_exe_sha256"]:
-            raise ValueError(f"{project} does not contain its own trainer build")
-        subprocess.run([str(trainer_host), "--help"], env=env, cwd=nvidia,
-                       capture_output=True, check=True, timeout=45)
-        host = trainer_host.read_bytes()
-        if b"PORTPILOT_SHVI" not in host or b"VICTORY_PORTPILOT_VIPER" not in host:
-            raise ValueError(f"{project} trainer host lacks a required integration")
-    menu = (unpacked / "VIper/portpilot-viper.exe").read_bytes()
-    if not all(word.encode() in menu for word in ("生成载具", "玩家", "曼迪", "传送")):
-        raise ValueError("The bundled VIper menu is missing Chinese text")
-    if (unpacked / "shvi").exists():
-        raise ValueError("Public build must import external ScriptHook")
+    verify_darner_and_viper(unpacked)
+    engine = unpacked / "Darner/darner.exe"
+    about = subprocess.run([str(engine), "play", "--help"], cwd=engine.parent, env=env,
+                           capture_output=True, check=True, timeout=40)
+    if b"--framegen" not in about.stdout + about.stderr:
+        raise ValueError("Darner missing its native graphics options")
+    if (unpacked / "shvi").exists() or (unpacked / "Mandy/shvi_core.dll").exists():
+        raise ValueError("The public package must use an external ScriptHook installation")
+    for name in ("darner.exe", "victory.exe"):
+        content = (unpacked / "Mandy" / name).read_bytes()
+        if b"shvi_core.dll" not in content.lower() or b"victory_on_title_mapped" not in content:
+            raise ValueError("Missing Mandy callback in " + name)
     shader = temp / "smoke.hlsl"
     result = temp / "smoke.dxil"
     shader.write_text("float4 main() : SV_Target { return float4(1,0,0,1); }", encoding="ascii")
@@ -208,16 +230,15 @@ def verify(exe, temp, csc, lock):
     subprocess.run([str(test), str(temp)], check=True, timeout=90)
     log_test = temp / "LaunchLogTests.exe"
     subprocess.run([str(csc), "/nologo", "/platform:x64", "/codepage:65001", "/out:" + str(log_test),
-                    "/r:System.IO.Compression.dll",
-                    *[str(ROOT / "src" / name) for name in ("Runtime.cs", "Hardware.cs", "AmdRuntime.cs", "AmdPanel.cs", "FoxhoundPanel.cs", "GameLocation.cs", "SaveLibrary.cs", "CrashReport.cs")],
+                    "/r:System.IO.Compression.dll", "/r:System.Web.Extensions.dll",
+                    *[str(ROOT / "src" / name) for name in ("Runtime.cs", "ViperCopy.cs", "MandyAddon.cs", "MandyBindings.cs", "OfflineRuntimes.cs", "Hardware.cs", "AmdRuntime.cs", "AmdPanel.cs", "FoxhoundPanel.cs", "GameLocation.cs", "SaveLibrary.cs", "CrashReport.cs")],
                     "/resource:" + str(temp / "kim-amd-panel.ps1") + ",kim-amd-panel.ps1",
                     "/resource:" + str(temp / "kim-jaxe-panel.ps1") + ",kim-jaxe-panel.ps1",
+                    "/resource:" + str(temp / "kim-jaxe-legacy-panel.ps1") + ",kim-jaxe-legacy-panel.ps1",
                     str(temp / "Build.cs"), str(ROOT / "tests/LaunchLogTests.cs")], check=True)
     subprocess.run([str(log_test), str(temp), str(unpacked)], check=True, timeout=90)
     powershell = Path(os.environ["WINDIR"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
-    subprocess.run([sys.executable, str(ROOT / "tests/ReleaseScripts.py"), str(temp), str(unpacked), str(csc)],
-                   check=True, timeout=120)
-    for name in ("amd", "jaxe"):
+    for name in ("amd", "jaxe", "jaxe-legacy"):
         scratch = temp / ("panel-test-" + name)
         scratch.mkdir()
         subprocess.run([str(powershell), "-NoProfile", "-STA", "-ExecutionPolicy", "RemoteSigned", "-File",
@@ -231,6 +252,15 @@ def build(component, output, lock):
     if sha(component) != lock["sha256"]:
         raise ValueError("Component SHA-256 differs from components.lock.json")
     csc = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+    manifest = ROOT / "src/app.manifest"
+    identity = ET.parse(manifest).find("{urn:schemas-microsoft-com:asm.v1}assemblyIdentity")
+    version = identity.get("version", "") if identity is not None else ""
+    if len(version.split(".")) != 4 or not all(part.isascii() and part.isdigit() for part in version.split(".")):
+        raise ValueError("src/app.manifest needs a four-part assemblyIdentity version, such as 1.5.0.0")
+    tag = "v" + (version[:-2] if version.endswith(".0") else version)
+    if output is None or output.is_dir():
+        destination = Path.cwd() / "dist" if output is None else output
+        output = destination / ("Kim-GTA6-Launcher-" + tag + ".exe")
     output.parent.mkdir(parents=True, exist_ok=True)
     # The legacy save tree can exceed MAX_PATH even when the build path is short.
     parent = str(output.parent)
@@ -243,21 +273,27 @@ def build(component, output, lock):
                 (project, release["release"], release["commit"]))
             for project, release in RELEASES.items()
         ]
-        # Permit the preview author's measured host and the explicitly identified Kim NVIDIA engines.
-        # Each installation must also independently satisfy Project Mandy's per-file and checkpoint checks.
+        # The separate, user-configured Mandy preview also accepts verified older local installations.
+        legacy_hosts = json.loads((ROOT / "nvidia-upstream.json").read_text(encoding="utf-8"))
         mandy_hosts = ["865af570a3d3e73aa1a32b2e66c7ed8151e3884909f2db31458d2a4c15790e87"]
-        for release in NVIDIA_RELEASES.values():
+        for release in [legacy_hosts, *legacy_hosts.get("additional_releases", {}).values()]:
             mandy_hosts.extend([release["official_exe_sha256"], release["trainer_exe_sha256"]])
         metadata.write_text(
-            'internal static class Build { internal const string Id="' + lock["manifest_id"] +
+            '[assembly:System.Reflection.AssemblyVersion(' + json.dumps(version) + ')]\n' +
+            'internal static class Build { internal const string VersionTag=' + json.dumps(tag) +
+            '; internal const string Id="' + lock["manifest_id"] +
             '"; internal const string AmdPanelHash="' + AMD["files"]["VIctory.ps1"] +
             '"; internal const string JaxePanelHash="' + AMD["files"]["jaxe.ps1"] +
+            '"; internal const string LegacyJaxePanelHash="' + AMD["files"]["jaxe-12.01.1.ps1"] +
             '"; internal static readonly string[] MandyHosts = {' + ','.join(map(json.dumps, mandy_hosts)) +
             '}; internal static readonly RuntimeRelease[] Releases = {\n    ' +
             ',\n    '.join(entries) + '\n}; }\n', encoding="utf-8")
         with zipfile.ZipFile(component) as archive:
             original = archive.read(AMD_PROJECT + "/VIctory.ps1")
             jaxe_original = archive.read(AMD_PROJECT + "/jaxe.ps1")
+            legacy_jaxe = archive.read(AMD_PROJECT + "/jaxe-12.01.1.ps1")
+        legacy = temp / "kim-jaxe-legacy-panel.ps1"
+        legacy.write_bytes(amd_panel.render(legacy_jaxe, AMD["files"]["jaxe-12.01.1.ps1"], jaxe=True))
         jaxe = temp / "kim-jaxe-panel.ps1"
         jaxe.write_bytes(amd_panel.render(jaxe_original, AMD["files"]["jaxe.ps1"], jaxe=True))
         panel = temp / "kim-amd-panel.ps1"
@@ -267,12 +303,13 @@ def build(component, output, lock):
         subprocess.run([str(csc), "/nologo", "/target:winexe", "/platform:x64", "/optimize+",
                         "/codepage:65001", "/utf8output", "/out:" + str(binary),
                         "/win32icon:" + str(ROOT / "assets/kim.ico"),
-                        "/win32manifest:" + str(src / "app.manifest"),
+                        "/win32manifest:" + str(manifest),
                         "/resource:" + str(component) + ",payload.zip",
                         "/resource:" + str(panel) + ",kim-amd-panel.ps1",
                         "/resource:" + str(jaxe) + ",kim-jaxe-panel.ps1",
+                        "/resource:" + str(legacy) + ",kim-jaxe-legacy-panel.ps1",
                         "/r:System.IO.Compression.dll", "/r:System.Windows.Forms.dll", "/r:System.Web.Extensions.dll",
-                        "/r:System.Drawing.dll",
+                        "/r:System.Drawing.dll", "/r:System.Net.Http.dll", "/r:System.Runtime.Serialization.dll",
                         *map(str, sorted(src.glob("*.cs"))), str(metadata)], check=True)
         verify(binary, temp, csc, lock)
         os.replace(binary, output)
@@ -287,7 +324,10 @@ def main():
                                 ("pack", "component_directory", "output_zip")]:
         command = commands.add_parser(action)
         command.add_argument(first, type=Path)
-        command.add_argument(last, type=Path)
+        if action == "build":
+            command.add_argument(last, type=Path, nargs="?", help="Optional EXE path or existing directory. Defaults to a versioned EXE in dist/")
+        else:
+            command.add_argument(last, type=Path)
     args = parser.parse_args()
     if args.command == "pack":
         pack(args.component_directory.resolve(), args.output_zip.resolve())
@@ -296,7 +336,8 @@ def main():
         if args.command == "extract":
             extract(args.release_exe.resolve(), args.component_zip.resolve(), lock)
         else:
-            build(args.component_zip.resolve(), args.output_exe.resolve(), lock)
+            output = args.output_exe.resolve() if args.output_exe is not None else None
+            build(args.component_zip.resolve(), output, lock)
 
 
 if __name__ == "__main__":

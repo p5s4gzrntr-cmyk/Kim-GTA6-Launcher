@@ -39,7 +39,7 @@ internal sealed class MandyDialog : Form {
         });
         pane.Controls.Add(status,0,4);pane.SetColumnSpan(status,3);
         var actions=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.RightToLeft,WrapContents=false};
-        var export=new Button{Text="导出官方源码 ZIP",AutoSize=true};
+        var export=new Button{Text="导出配套源码 ZIP",AutoSize=true};
         actions.Controls.Add(play);actions.Controls.Add(export);pane.Controls.Add(actions,0,5);pane.SetColumnSpan(actions,3);
         using(var keys=Registry.CurrentUser.OpenSubKey(@"Software\PortPilot\ProjectMandy")){
             profile.Text=keys==null?"":Convert.ToString(keys.GetValue("Profile",""));
@@ -51,12 +51,12 @@ internal sealed class MandyDialog : Form {
         foreach(var box in new[]{profile,install,python})box.TextChanged+=delegate{RefreshStatus();};
         RefreshStatus();
         export.Click+=async delegate {
-            using(var pick=new SaveFileDialog{Filter="官方源码包 (*.zip)|*.zip",FileName=MandyRuntime.Source,OverwritePrompt=true}){
+            using(var pick=new SaveFileDialog{Filter="配套源码包 (*.zip)|*.zip",FileName=MandyRuntime.Source,OverwritePrompt=true}){
                 if(pick.ShowDialog(this)!=DialogResult.OK)return;
                 string dest=pick.FileName;export.Enabled=false;
                 try{
                     await Task.Run(()=>MandyRuntime.ExportSource(dest));
-                    if(!IsDisposed)status.Text="已导出官方源码 ZIP。安装说明位于压缩包的 docs/GETTING_STARTED.md。";
+                    if(!IsDisposed)status.Text="已导出配套源码 ZIP。安装说明位于压缩包的 docs/GETTING_STARTED.md。";
                 }catch(Exception ex){if(!IsDisposed)MessageBox.Show(this,ex.Message,Text);}
                 finally{if(!IsDisposed)export.Enabled=true;}
             }

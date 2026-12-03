@@ -18,7 +18,7 @@ $other = Join-Path $Scratch 'default game'
 foreach ($dir in @($engine,$state,$chosen,$other,(Join-Path $state 'cache'),(Join-Path $state 'data'))) {
     [void][IO.Directory]::CreateDirectory($dir)
 }
-$isJaxe=$Variant -eq 'jaxe'
+$isJaxe=$Variant -like 'jaxe*'
 $runner=if($isJaxe){'jaxe.exe'}else{'victory.exe'}
 if($isJaxe){
     [IO.File]::WriteAllText((Join-Path $chosen 'MicrosoftGame.Config'),'<Game><Executable Name="game_scarlett_master.exe"/><TitleId>7952987A</TitleId></Game>')
@@ -65,7 +65,7 @@ Start-Game $s $hw
 Assert ($calls.Count -eq 2 -and $calls[0].Wait -and $calls[0].Cwd -eq $engine) 'Only one prep process when enabled'
 $cmd=[IO.File]::ReadAllText($calls[0].Exe)
 Assert ($cmd.Contains("$runner shaders") -and $cmd.Contains("$runner warm") -and $cmd.Contains('game_scarlett_master.exe')) 'Upstream shader preparation'
-Assert ($calls[1].Args[3] -eq ('"'+[IO.Path]::ChangeExtension($originalGame,'.kim-zh.viper')+'"') -and $calls[1].Data -eq (Join-Path $state 'data')) 'VIper, original local data'
+Assert ($calls[1].Args[3] -eq ('"'+[IO.Path]::ChangeExtension($originalGame,'.kim-viper019-cn.viper')+'"') -and $calls[1].Data -eq (Join-Path $state 'data')) 'VIper, original local data'
 Assert ([Convert]::ToBase64String($originalIni) -eq [Convert]::ToBase64String([IO.File]::ReadAllBytes($ini))) 'Launching must not rewrite existing preferences'
 Assert ([IO.File]::ReadAllText($cache) -eq 'existing cache') 'Existing cache was touched'
 # Construct the actual WinForms controls up to the display call, without a desktop window.
@@ -79,6 +79,9 @@ $s=Load-Settings
 try {
     foreach($key in @('Quality','Resolution','Console','FrameRate','Upscaler','UpscaleQuality','FrameGen','Mouse','Precompile')){
         Assert ($boxes[$key] -is [Windows.Forms.ComboBox]) ('Missing upstream control: '+$key)
+    }
+    if($Variant -eq 'jaxe'){
+        Assert ($boxes['AntiLag'] -is [Windows.Forms.ComboBox] -and $boxes['WorldDetail'] -is [Windows.Forms.ComboBox]) 'New AMD quality and Anti-Lag 2 controls'
     }
     Assert ($boxes['Precompile'].SelectedItem -eq 'Off' -and $boxes['Mouse'].SelectedItem -eq 'Off') 'Saved dropdown values'
     $boxes['Console'].SelectedItem='Series S';$boxes['Resolution'].SelectedItem='1080p'

@@ -1,0 +1,76 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -85,6 +85,10 @@
+ # ---------------------------------------------------------------- core DLL
+ add_library(shvi_core SHARED src/core/core_main.cpp)
+ target_link_libraries(shvi_core PRIVATE shvi_profiles shvi_overlay)
++option(KIM_PROJECT_MANDY "Enable the official local Project Mandy callback" OFF)
++if(KIM_PROJECT_MANDY)
++  target_compile_definitions(shvi_core PRIVATE KIM_PROJECT_MANDY)
++endif()
+ 
+ # ---------------------------------------------------------------- proxy loaders
+ set(SHVI_PROXIES dinput8 version CACHE STRING "Proxy DLLs to build (see tools/pick_proxy)")
+--- a/src/core/core_main.cpp
++++ b/src/core/core_main.cpp
+@@ -570,6 +570,46 @@
+     return shvi::StartOnce([](const void*) { return shvi::Start(); }, nullptr);
+ }
+ 
++#ifdef KIM_PROJECT_MANDY
++// A session file identifies the instance which really reached title mapping, including a warm restart.
++static bool mark_mandy_session() {
++    wchar_t home[32768];
++    const DWORD count = GetEnvironmentVariableW(L"SHVI_HOME", home, 32768);
++    FILETIME created{}, exited{}, kernel{}, user{};
++    if (!count || count >= 32768 || !GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user)) return false;
++    ULARGE_INTEGER stamp{};
++    stamp.HighPart = created.dwHighDateTime;
++    stamp.LowPart = created.dwLowDateTime;
++    const auto path = std::wstring(home) + L"\\kim-mandy-" + std::to_wstring(GetCurrentProcessId()) +
++        L"-" + std::to_wstring(stamp.QuadPart) + L".ready";
++    HANDLE handle = CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
++    if (handle == INVALID_HANDLE_VALUE) return false;
++    CloseHandle(handle);
++    return true;
++}
++// Resolve the official host beside this addon's core. The title and renderer may
++// use different application directories during a warm restart or graphics setup.
++static int notify_mandy_host(const shvi::VictoryTitleInfo* info) {
++    HMODULE self = nullptr;
++    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
++        reinterpret_cast<LPCWSTR>(&notify_mandy_host), &self)) return SHVI_E_NOT_READY;
++    wchar_t filename[32768];
++    const DWORD len = GetModuleFileNameW(self, filename, 32768);
++    if (!len || len >= 32768) return SHVI_E_NOT_READY;
++    std::wstring path(filename, len);
++    const auto sep = path.find_last_of(L"\\\\/");
++    if (sep == std::wstring::npos) return SHVI_E_NOT_READY;
++    path.resize(sep + 1);
++    path += L"ProjectMandyHost.dll";
++    HMODULE host = LoadLibraryExW(path.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
++    if (!host) { SHVI_LOG("Project Mandy host load failed (%lu)", GetLastError()); return SHVI_E_NOT_READY; }
++    using Notify = int (__cdecl *)(const shvi::VictoryTitleInfo*);
++    auto notify = reinterpret_cast<Notify>(GetProcAddress(host, "project_mandy_on_title_mapped"));
++    if (!notify) return SHVI_E_ABI_MISMATCH;
++    return notify(info);
++}
++#endif
++
+ // Hosted start (spec §6.1): VIctory calls this once with the title image it mapped, before
+ // any title code runs. Nonzero = refused (VIctory logs it and runs on).
+ extern "C" __declspec(dllexport) int __cdecl victory_on_title_mapped(const shvi::VictoryTitleInfo* info) {
+@@ -577,7 +617,12 @@
+     return shvi::StartOnce(
+         [](const void* p) {
+             auto* i = static_cast<const shvi::VictoryTitleInfo*>(p);
+-            return shvi::Start(shvi::HostInfoFromTitle(static_cast<HMODULE>(i->image_base), i->exe_path), true);
++            int result = shvi::Start(shvi::HostInfoFromTitle(static_cast<HMODULE>(i->image_base), i->exe_path), true);
++#ifdef KIM_PROJECT_MANDY
++            if (result == SHVI_OK) result = notify_mandy_host(i);
++            if (result == SHVI_OK && !mark_mandy_session()) result = SHVI_E_NOT_READY;
++#endif
++            return result;
+         },
+         info);
+ }

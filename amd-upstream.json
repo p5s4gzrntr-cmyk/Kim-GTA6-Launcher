@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/eikkapine/jaxe",
-  "release": "v2026.12.01.1",
-  "commit": "a60ac13880928c61c1cc3013b07ae1781039bbc1",
-  "release_zip_sha256": "eae7678a603ad36b41bdda79e500d373201192ffeb81bfa4457d5d7824273920",
-  "source_sha256": "eb373bea0e774eddc9fe9e983a978218bd45075b7eaf5dcd78ca97a32e7e653d",
+  "release": "v2026.12.03.1",
+  "commit": "d284ef9612a2cbd271c98080fe464aabd7c88015",
+  "release_zip_sha256": "7ad9a0b3289ef9cb31a3d2046e329272b3ee6708798a467f1fa1651d41d5afa1",
+  "source_sha256": "89ab9c12ba598f5d48521950167f014838e581b7eeedd14d8d11829175d82420",
   "files": {
     "D3D12/D3D12Core.dll": "70a6d47d335b4a15180544c01a35b84474522a369dc582d85fe057313a3aeaa0",
     "fidelityfx/AMD-FidelityFX-SDK-LICENSE.md": "32357259b965d6a8001e9e508ba60eda6034027c5923a7d226ffbaff813c2bfb",
@@ -11,15 +11,16 @@
     "fidelityfx/amd_fidelityfx_loader_dx12.dll": "e2191d3c0828be45eb8affd4e3ec0378f2293adc345b772a7170edcf3b021ecb",
     "fidelityfx/amd_fidelityfx_upscaler_dx12.dll": "aad4fccccb29084a655f9a4f9f613bd22c8c03fb4a0f8840148cc6543b4ccace",
     "jaxe Launcher.cmd": "3ece54b5e9c069e027d60c3365bc35c2c67bb4ba4faf24cf84081b7271583cd5",
-    "jaxe.exe": "c167c246abfc499fba0832228ff831bf210a1ee8d725749cd919ca82e1d92eb7",
-    "jaxe.ps1": "9a69f40f4cb3d1320f1b45cb8b3a6e810375558113d91337f78095dbeb3a140e",
+    "jaxe.exe": "ebf23e382d7639075fbf3592fea24cc688b02620ae8e71db28f06bed93fc0345",
+    "jaxe.ps1": "c39c5587e562f146595f0ada124ffe84eb2d2c51ea37d29ad034022dc6e21720",
     "LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
     "README.md": "c47c66da5052cc427a327482d1e12603c94dc56c5bb73ff817ebba938ecdbddd",
-    "THIRD-PARTY.md": "1609e5c8c5385ef8a6e6e402cb796373425887a861895718e834a4e7ecde6ec6",
-    "version.txt": "4ad5f00b3e029b2515c5b2dfbad8b7ec0fa5ab5daa875d1cee4dad04c229eca8",
-    "VIctory.ps1": "db636f77e0fc197b1d9a32e2f9de8780ad122a4e3c9f5a3ecbdc5968d669b1d7"
+    "THIRD-PARTY.md": "5a24917648b58e4735b1e0f4e2bbd4d1c46eaff964ec7636b312f99987dcc093",
+    "version.txt": "5900d82c13e5cd8d2e700caa25d5533f1befae6321d00368287240fec0a3c10b",
+    "VIctory.ps1": "db636f77e0fc197b1d9a32e2f9de8780ad122a4e3c9f5a3ecbdc5968d669b1d7",
+    "jaxe-12.01.1.ps1": "9a69f40f4cb3d1320f1b45cb8b3a6e810375558113d91337f78095dbeb3a140e"
   },
   "legacy_panel_release": "v2026.11.30.8",
   "legacy_panel_sha256": "db636f77e0fc197b1d9a32e2f9de8780ad122a4e3c9f5a3ecbdc5968d669b1d7",
-  "defaults_sha256": "f010d9cbb85cab68dc22b632893f4dfc2a449f762503539841bac06e3b1bd11d"
+  "published_at": "2026-12-03T03:10:15Z"
 }

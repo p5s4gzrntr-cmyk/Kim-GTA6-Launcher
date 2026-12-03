@@ -34,7 +34,7 @@ def render(original, expected, jaxe=False):
     if ($tier.Env.Contains('VICTORY_DATA_DIR')) { $scope = 'local' }
     try { $savedData = Get-KimSaveData $game $env:KIM_AMD_TRAINER $scope }
     catch { Show-Msg $_.Exception.Message 'OK' 'Error' | Out-Null; return }
-    if ($env:KIM_AMD_TRAINER -eq 'VIper') { $game = [IO.Path]::ChangeExtension($game, '.kim-zh.viper') }
+    if ($env:KIM_AMD_TRAINER -eq 'VIper') { $game = [IO.Path]::ChangeExtension($game, '.kim-viper019-cn.viper') }
     Set-GameEnv $s $tier
     if ($savedData) { $env:VICTORY_DATA_DIR = $savedData }
 """)

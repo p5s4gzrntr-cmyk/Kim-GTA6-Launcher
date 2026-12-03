@@ -7,7 +7,7 @@ using System.Security.Cryptography;
 using System.Linq;
 using System.Text;
 using System.Threading;
-internal enum TrainerMode { Off=0, ScriptHook=1, VIper=2 }
+internal enum TrainerMode { Off=0, ScriptHook=1, VIper=2, ProjectMandy=3 }
 internal sealed class RuntimeRelease {
     internal readonly string Project, Tag, Commit;
     internal RuntimeRelease(string project,string tag,string commit){Project=project; Tag=tag; Commit=commit;}
@@ -16,32 +16,32 @@ internal static class Runtime {
     internal const string NvidiaProfile="VIctory-NVIDIA";
     internal static readonly string[] Projects=Build.Releases.Select(r=>r.Project).ToArray();
     internal const string Hydra="VIctory-Hydra", Broadside="Broadside-RT";
-    internal static bool UsesReleaseScript(string id){return id==Hydra || id==Broadside;}
+    internal static bool UsesReleaseScript(string id){return id==Hydra;}
     internal const string Foxhound="Foxhound";
     internal static bool HasSettingsPanel(string id){return id==AmdProfile || id==Foxhound;}
     internal const string AmdProfile="VIctory-AMD";
-    internal const string NvidiaCurrent = "VIctory-NVIDIA-11.30.03";
+    internal const string Darner = "Darner";
     internal const string DexNom = "DexNom-RayTime";
     internal const string Xen = "RAZDA4A-XEN";
-    internal static bool IsNvidia(string id){return id==NvidiaProfile || id==NvidiaCurrent;}
-    internal static string ProfileFor(string id){return IsNvidia(id)?NvidiaProfile:id;}
+    internal static bool IsNvidia(string id){return id==NvidiaProfile;}
+    internal static string ProfileFor(string id){return IsNvidia(id) || id==Darner ? NvidiaProfile : id;}
     internal static RuntimeRelease Release(string id){return Array.Find(Build.Releases,r=>r.Project==id);}
     internal static string ProjectName(string id){
         var release=Release(id);
         if(release==null)return id;
+        if(id==Darner)return "N 卡 · Darner "+release.Tag+"（原 VIctory-NVIDIA）";
         if(IsNvidia(id))return "N 卡 · VIctory-NVIDIA "+release.Tag.TrimStart('v');
         if(id==Foxhound)return "Foxhound "+release.Tag;
         if(id==Hydra)return "N / A 卡 · VIctory-Hydra 16.1";
-        if(id==Broadside)return "N 卡 · Broadside-RT test 14";
         if(id==AmdProfile)return "AMD · jaxe "+release.Tag.TrimStart('v');
         if(id==Xen)return "AMD · RAZDA4A ENGINE "+release.Tag;
-        if(id==DexNom)return "AMD · DexNom "+release.Tag;
         return "AMD · "+id+" "+release.Tag.TrimStart('v');
     }
     internal static readonly string Home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PortPilot");
     internal static TrainerMode[] Modes(string id){
         if(Release(id)==null)throw new ArgumentException("未知的运行版本。");
-        return IsNvidia(id) ? new[]{TrainerMode.Off,TrainerMode.ScriptHook,TrainerMode.VIper} : new[]{TrainerMode.Off,TrainerMode.VIper};
+        var options = new[]{TrainerMode.Off,TrainerMode.VIper};
+        return MandyAddon.Supports(id) ? options.Concat(new[]{TrainerMode.ProjectMandy}).ToArray() : options;
     }
     internal static string PathUnder(string root,string entry){
         var path=Path.GetFullPath(Path.Combine(root,entry));
@@ -74,6 +74,7 @@ internal static class Runtime {
                             }
                         }
                     }
+                    OfflineRuntimes.InstallAppLocalFiles(temp);
                     File.WriteAllText(Path.Combine(temp,".complete"),Build.Id);
                     Directory.Move(temp,dest);return dest;
                 }finally{if(Directory.Exists(temp))Directory.Delete(temp,true);}
@@ -116,29 +117,16 @@ internal static class Runtime {
         }
         start.EnvironmentVariables["PORTPILOT_LAUNCH_LOG"]=log ?? String.Empty;
     }
-    internal static bool HasScriptHook(string home){
-        if(String.IsNullOrWhiteSpace(home)||!Path.IsPathRooted(home))return false;
-        var folder=Path.Combine(home,"shvi");
-        return File.Exists(Path.Combine(folder,"shvi_core.dll")) &&
-            File.Exists(Path.Combine(folder,"plugins","trainer.asi"));
-    }
-    internal static string ResolveScriptHook(string folder){
-        if(String.IsNullOrWhiteSpace(folder))return null;
-        var full=Path.GetFullPath(folder);
-        if(HasScriptHook(full))return full;
-        var parent=Directory.GetParent(full);
-        return parent!=null && String.Equals(Path.GetFileName(full.TrimEnd(Path.DirectorySeparatorChar)),"shvi",StringComparison.OrdinalIgnoreCase)
-            && HasScriptHook(parent.FullName)?parent.FullName:null;
-    }
     internal static ProcessStartInfo Plan(string root,string id,string game,TrainerMode mod,Hardware hw,string home,string scriptHookHome=null,string deployment=null){
         if(!Modes(id).Contains(mod))throw new ArgumentException("此项目不支持所选菜单。");
-        if(id==Foxhound)return FoxhoundPanel.Plan(root,deployment,game,mod);
-        if(id==AmdProfile)return AmdPanel.Plan(root,deployment,game,mod,home);
-        string runner = id==Xen ? "RAZDA4A_XEN.exe" : "victory.exe";
+        if(mod==TrainerMode.ProjectMandy)return MandyAddon.Plan(root,id,game,hw,home,scriptHookHome);
+        if(id==Foxhound){var fox=FoxhoundPanel.Plan(root,deployment,game,mod);OfflineRuntimes.Configure(fox,root);return fox;}
+        if(id==AmdProfile){var amd=AmdPanel.Plan(root,deployment,game,mod,home);OfflineRuntimes.Configure(amd,root);return amd;}
+        string runner = id==Xen ? "RAZDA4A_XEN.exe" : id==Darner ? "darner.exe" : "victory.exe";
         if(IsNvidia(id) && mod!=TrainerMode.Off)runner="victory-trainer.exe";
         var engine=PathUnder(root,id+"/"+runner);
         var dir=Path.GetDirectoryName(game);
-        if(mod==TrainerMode.VIper)game=Path.ChangeExtension(game,".kim-zh.viper");
+        if(mod==TrainerMode.VIper)game=Path.ChangeExtension(game,ViperCopy.Extension);
         string args="play "+Quote(game);
         if(IsNvidia(id) && mod==TrainerMode.VIper)args+=" --series-s --dlss off --framegen 2 --fg-type dlss";
         var p=new ProcessStartInfo(engine,args){UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(engine)};
@@ -160,7 +148,6 @@ internal static class Runtime {
             p.Arguments=@"/d /v:off /c .\"+script;
             p.CreateNoWindow=id==Hydra;
             env["KIM_GAME_TITLE"]=game;
-            if(id==Broadside && mod==TrainerMode.VIper)env["VICTORY_ALLOW_MODDED"]="1";
             if(id==Hydra){
                 env["VICTORY_RUNNER"]=engine;
                 env["VICTORY_MENU_FILE"]=Path.Combine(profile,"victory-settings.txt");
@@ -168,20 +155,28 @@ internal static class Runtime {
                 if(env["VICTORY_FIDELITYFX_DIR"]==null && File.Exists(Path.Combine(fsr,"amd_fidelityfx_framegeneration_dx12.dll")))env["VICTORY_FIDELITYFX_DIR"]=fsr;
             }
         }
-        if(id==DexNom || id==Xen)AmdRuntime.ConfigureRanked(p,id,game,hw);
-        if(mod==TrainerMode.ScriptHook){
-            if(!HasScriptHook(scriptHookHome))throw new FileNotFoundException("请选择包含 shvi_core.dll 和 plugins\\trainer.asi 的本地 shvi 文件夹。");
-            env["PORTPILOT_SHVI"]="1";env["PORTPILOT_PLUGIN_HOME"]=scriptHookHome;
+        if(id==Xen)AmdRuntime.ConfigureRanked(p,id,game,hw);
+        OfflineRuntimes.Configure(p,root);
+        if (id == Darner) {
+            foreach (string key in new[] {"HOME","CACHE_DIR","DATA_DIR","GAME_DIR","DXIL","PC_DXC","STREAMLINE_DIR","FIDELITYFX_DIR"})
+                env["DARNER_"+key] = env["VICTORY_"+key];
+            // Darner's documented opt-in applies only to the copy created by VIper.
+            if (mod == TrainerMode.VIper) env["DARNER_ALLOW_MODDED"]="1";
+            else env.Remove("DARNER_ALLOW_MODDED");
         }
         return p;
     }
     internal static Process Start(string root,string id,string game,TrainerMode mod,Hardware hw,string logFile,Action<string> selectedSave,string scriptHookHome,string deployment=null){
+        if(id==Darner)ImportDarnerPreferences(Home);
+        if(mod==TrainerMode.ProjectMandy)return MandyAddon.Start(root,id,game,hw,Home,logFile,selectedSave,deployment,scriptHookHome);
         if(HasSettingsPanel(id)){
             if(id==Foxhound){
                 string ini=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"foxhound","launcher.ini");
                 game=FoxhoundPanel.ResolveGame(game,mod,ini);
             }
             var panel=Plan(root,id,game,mod,hw,Home,scriptHookHome,deployment);
+            if(id==Foxhound)FoxhoundPanel.UseBundledStreamline(panel,
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"foxhound","launcher.ini"),logFile);
             if(id==Foxhound && mod==TrainerMode.VIper)PrepareViper(root,game);
             AppendLog(logFile,"打开 "+id+" 项目设置 · "+panel.WorkingDirectory);
             return Process.Start(panel);
@@ -191,10 +186,11 @@ internal static class Runtime {
         var save=SaveLibrary.Prepare(Home,ProfileFor(id),Path.GetFullPath(game),p.EnvironmentVariables["VICTORY_DATA_DIR"],s=>AppendLog(logFile,s));
         if(save!=null){
             p.EnvironmentVariables["VICTORY_DATA_DIR"]=save.Root;
+            if(id==Darner)p.EnvironmentVariables["DARNER_DATA_DIR"]=save.Root;
             selectedSave(save.Summary);
         }
         ApplyLaunchLog(p,id,logFile);
-        AppendLog(logFile,"启动器 "+Assembly.GetExecutingAssembly().GetName().Version.ToString(3)+"  ·  组件 "+Build.Id+"  ·  "+hw.Gpu);
+        AppendLog(logFile,"启动器 "+Build.VersionTag+"  ·  组件 "+Build.Id+"  ·  "+hw.Gpu);
         AppendLog(logFile,p.FileName+" "+p.Arguments);
         var release=Release(id);
         AppendLog(logFile,ProfileFor(id)+" "+release.Tag+" · "+release.Commit);
@@ -205,20 +201,28 @@ internal static class Runtime {
         if(mod==TrainerMode.VIper)PrepareViper(root,game);
         return Process.Start(p);
     }
-    internal static void PrepareViper(string root,string game){
-        var patcher=new ProcessStartInfo(Path.Combine(root,"VIper","portpilot-viper.exe"),"patch "+Quote(Path.GetFullPath(game))){
-            WorkingDirectory=Path.GetDirectoryName(Path.GetFullPath(game)),UseShellExecute=false,CreateNoWindow=true,RedirectStandardError=true};
-        string name;
-        using(var hash=SHA256.Create())name=Hex(hash.ComputeHash(Encoding.UTF8.GetBytes(Path.GetFullPath(game).ToUpperInvariant())));
-        using(var fileLock=new Mutex(false,@"Local\PortPilot-VIper-"+name)){
-            try{if(!fileLock.WaitOne(TimeSpan.FromMinutes(3)))throw new IOException("另一份启动器正在生成修改版副本。");}catch(AbandonedMutexException){}
-            try{
-                using(var patch=Process.Start(patcher)){
-                    string reason=patch.StandardError.ReadToEnd();patch.WaitForExit();
-                    if(patch.ExitCode!=0 || !File.Exists(Path.ChangeExtension(game,".kim-zh.viper")))
-                        throw new InvalidOperationException("VIper 未能生成本体副本。"+reason.Trim());
-                }
-            }finally{fileLock.ReleaseMutex();}
-        }
+    internal static void PrepareViper(string root,string game) { ViperCopy.Prepare(root,game); }
+
+    internal static void ImportDarnerPreferences(string home,string nativeDirectory=null) {
+        string dir = Path.Combine(home,"profiles",NvidiaProfile);
+        string target = Path.Combine(dir,"darner-settings.txt");
+        if (File.Exists(target)) return;
+        string native = Path.Combine(nativeDirectory ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"darner"),"darner-settings.txt");
+        string previous = Path.Combine(dir,"victory-settings.txt");
+        if (!File.Exists(native) && !File.Exists(previous)) return;
+        Directory.CreateDirectory(dir);
+        string temp = Path.Combine(dir,"darner-prefs-"+Guid.NewGuid().ToString("N")+".tmp");
+        try {
+            if (File.Exists(native)) File.Copy(native,temp);
+            else {
+                var settings = File.ReadAllLines(previous).Where(l => l.IndexOf('=')>0 &&
+                    (l.StartsWith("VICTORY_MENU_",StringComparison.Ordinal) || l.StartsWith("VICTORY_PAD_",StringComparison.Ordinal)
+                    || l.StartsWith("VICTORY_MOUSE_",StringComparison.Ordinal) || l.StartsWith("VICTORY_KBM_",StringComparison.Ordinal)))
+                    .Select(l => "DARNER_"+l.Substring(8)).ToArray();
+                if (settings.Length==0) return;
+                File.WriteAllLines(temp,settings,new UTF8Encoding(false));
+            }
+            try { File.Move(temp,target); } catch(IOException) { if(!File.Exists(target))throw; }
+        } finally { if(File.Exists(temp))File.Delete(temp); }
     }
 }

@@ -27,10 +27,10 @@ subprocess.run([str(compiler), "/nologo", "/out:" + str(runner), str(source)], c
 game = base / "游戏 & 100% ! 目录" / "game_scarlett_master.exe"
 game.parent.mkdir()
 game.touch()
-copy = game.with_suffix(".kim-zh.viper")
+copy = game.with_suffix(".kim-viper019-cn.viper")
 copy.touch()
 shell = Path(os.environ["WINDIR"]) / "System32/cmd.exe"
-for project in ("VIctory-Hydra", "Broadside-RT"):
+for project in ("VIctory-Hydra",):
     engine = base / project
     engine.mkdir()
     stock = components / project
@@ -46,10 +46,7 @@ for project in ("VIctory-Hydra", "Broadside-RT"):
     env = dict(os.environ, VICTORY_GAME_DIR=str(game.parent), VICTORY_HOME=str(state),
                VICTORY_RUNNER=str(engine / "victory.exe"), VICTORY_AUTOTUNE="0",
                KIM_TEST_ARGS=str(receipt))
-    cases = ([("kim-play.cmd", [], "run"), ("kim-play-4gb.cmd", [], "run")]
-             if project == "VIctory-Hydra" else
-             [("kim-play.cmd", [], "play"), ("kim-play.cmd", ["last"], "play"),
-              ("kim-play.cmd", ["precompile", "all"], "precompile")])
+    cases = [("kim-play.cmd", [], "run"), ("kim-play-4gb.cmd", [], "run")]
     for script, switches, action in cases:
         for title in (game, copy):
             receipt.write_text("", encoding="ascii")
@@ -64,6 +61,4 @@ for project in ("VIctory-Hydra", "Broadside-RT"):
                 raise ValueError(f"Wrong {project} {action} argument: {calls!r}")
             if action == "run" and "--execute" not in calls[-1]:
                 raise ValueError("Hydra did not start the selected title")
-            if action == "precompile" and "--every-pipeline" not in calls[-1]:
-                raise ValueError("Broadside lost its explicit precompile choice")
-print("OK Hydra 4GB/default and Broadside menu, last/precompile with original and VIper titles")
+print("OK Hydra 4GB/default with original and VIper titles")

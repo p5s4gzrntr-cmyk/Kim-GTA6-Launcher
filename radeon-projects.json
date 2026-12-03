@@ -1,27 +1,4 @@
 {
-  "DexNom-RayTime": {
-    "release": "RayTime 4ad86927",
-    "commit": "4ad869278a348826516e9c3255ff3fd5a947c7c7",
-    "repository": "https://github.com/DexNom/VIctory",
-    "source_sha256": "8f664a1001f3a7a868d59149cd67fa699c502e2f0f9973f3e106d479984e3009",
-    "archive_sha256": "11534c08a7ff80f8d645d15eabdf7792233b2b78ce4108a3917b46596ef434d6",
-    "files": {
-      "BUILD-INFO.json": "6d0eb78347bb0f1ab906a4720abd38175923b57d974be1dac292cd3871c84e3a",
-      "Launch.bat": "54c9cead3b1bb3ee7365bf276c2e6f0392f757a0cb50a32374d9337a09b11761",
-      "LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
-      "PERFORMANCE.md": "65402b3f330abf776326afacd98283cc73fef7719d2e6d94a374692206520058",
-      "README.md": "33dcc1045f1c2c5ef18cecb980b573e459359288a3611581a4bec5028f9dd8ad",
-      "RUNTIME-PRESET.json": "35881a22637662c16597e9882565649598180611ae898ac31fb9bb43eb4646b1",
-      "SHA256SUMS.txt": "544a1b82118cd2da3787ad58dcfdc5646617b0e19d886c08456f312852314779",
-      "START-HERE.txt": "051a6ba87e81dba3cb565d291408d6abdea6efb608e59cc7f5124cd80965cdd2",
-      "victory-play.exe": "bda40352c92ea97055aab72a58544ab540b65d3232fea1dab3621dd10b936b1c",
-      "victory-warm.exe": "885c8885f1606a3901377447302e9ee655c1dfdeaa25a2a9da48405e634af264",
-      "victory.example.toml": "5d4fed120123652bb0b08d3c81ad4042fa96c69f888091fdea3ecd25a7cf7a86",
-      "victory.exe": "02e2a2e44f095dce1af6b0267d0e2290652067cb7363ed1d7ec9c0c723921fda",
-      "UPSTREAM-DOWNLOAD.txt": "ae1961b87a37d08686b7ee9ae8716104a48a084089e51b0e26682d201a485119"
-    },
-    "runner": "victory.exe"
-  },
   "RAZDA4A-XEN": {
     "release": "Wave 14 Stable",
     "commit": "0e4b3782b94c1d762465d4cc7bc01df8937f485f",

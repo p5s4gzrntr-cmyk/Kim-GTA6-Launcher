@@ -1,0 +1,41 @@
+--- a/src/core/overlay_d3d12.cpp
++++ b/src/core/overlay_d3d12.cpp
+@@ -13,6 +13,9 @@
+ #include <windows.h>
+ 
+ #include <cfloat>
++#include <cstdio>
++#include <filesystem>
++#include <fstream>
+ #include <cstring>
+ #include <mutex>
+ #include <string>
+@@ -378,7 +381,28 @@
+ // Menu faces from the system font folder: Segoe UI, Segoe UI Bold, Bahnschrift (a narrow display face for
+ // titles). A missing file falls back to the built-in vector font, so text always draws. The SDK's
+ // ui::TextWidth uses these faces' advance widths to fit labels into a panel.
++// The localized addon supplies an OFL face, including on Windows installations
++// without the optional Chinese font pack. Use a wide path for user directories.
++ImFont* LoadKimMenuFont(ImGuiIO& io) {
++    wchar_t filename[32768] = {};
++    DWORD count = GetEnvironmentVariableW(L"KIM_MANDY_FONT", filename, 32768);
++    if (count == 0 || count >= 32768) return nullptr;
++    std::ifstream file(std::filesystem::path(filename), std::ios::binary | std::ios::ate);
++    if (!file) return nullptr;
++    const auto size = static_cast<std::streamoff>(file.tellg());
++    if (size <= 0 || size > 32 * 1024 * 1024) return nullptr;
++    void* bytes = IM_ALLOC(static_cast<size_t>(size));
++    if (!bytes) return nullptr;
++    file.seekg(0);
++    if (!file.read(static_cast<char*>(bytes), size)) { IM_FREE(bytes); return nullptr; }
++    return io.Fonts->AddFontFromMemoryTTF(bytes, static_cast<int>(size), 0.0f);
++}
+ void LoadFonts(Chain& c, ImGuiIO& io) {
++    if (ImFont* face = LoadKimMenuFont(io)) {
++        for (int i = 0; i < kFontCount; ++i) c.fonts[i] = face;
++        SHVI_LOG("overlay: Project Mandy Chinese font loaded");
++        return;
++    }
+     char dir[MAX_PATH] = {};
+     UINT n = GetWindowsDirectoryA(dir, MAX_PATH);
+     std::string fonts = (n > 0 && n < MAX_PATH) ? std::string(dir) + "\\Fonts\\" : std::string("C:\\Windows\\Fonts\\");

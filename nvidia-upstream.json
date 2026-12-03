@@ -5,15 +5,5 @@
   "source_zip": "https://codeload.github.com/trustno1-coder/VIctory-NVIDIA/zip/f4608f0c5d139e0da4f9a47ecfd4be833d264a39",
   "source_sha256": "bf1a570bb6b84f6110b7b74c47e96dcb12e87df37482741b32b3686ddce8d528",
   "official_exe_sha256": "1039c044bbb67760323f3abff7d17b924997c82c09a3ed5834eedb2e11528d8f",
-  "additional_releases": {
-    "VIctory-NVIDIA-11.30.03": {
-      "release": "v2026.11.30.03",
-      "commit": "e1251c3199465565147711887351d80359162bb0",
-      "source_zip": "https://codeload.github.com/trustno1-coder/VIctory-NVIDIA/zip/e1251c3199465565147711887351d80359162bb0",
-      "source_sha256": "3a2cae0b0d2eed46e08c93e5bb8a19108724159fdb2df15c7e74025faeb422b4",
-      "official_exe_sha256": "d178c927334740e0b49fdd81f0c12a332c29fe41c938ac5f6dd8412fcfea3711",
-      "trainer_exe_sha256": "f3c82279f72407e299c0d1f10fb66c404b809efbbea3c19f0d1427ebce47685e"
-    }
-  },
   "trainer_exe_sha256": "09e6ecc0adb97d30f3c035df74132cd2fad111c84fade3cc9e5f406ec488e554"
 }

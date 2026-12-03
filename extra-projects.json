@@ -19,27 +19,5 @@
       "victory.exe": "0ca9a95e731353225751fb36d4dcfbb35a6d34e6e3837b2b57ec3af7c78c9c52",
       "Warm-Shaders.cmd": "a1a71e9d273c720340d623a25762d7b49c4c530a206f07291a0123e79c3a957d"
     }
-  },
-  "Broadside-RT": {
-    "repository": "https://github.com/Kemerd/Broadside-RT",
-    "release": "rt-test-14",
-    "commit": "3c6961ebd1cf1f1f2685e250b47400de5e8b7fea",
-    "release_commit": "3c6961ebd1cf1f1f2685e250b47400de5e8b7fea",
-    "source_sha256": "c5ba28c726f0c9913a567bead6fbfe024da33efb7bae2b641c05f68c7962ea4d",
-    "archive_sha256": "3d5f9120950b68068f6695fa965d9ea3addc50173639605dc10a0267938afc66",
-    "files": {
-      "D3D12/D3D12Core.dll": "70a6d47d335b4a15180544c01a35b84474522a369dc582d85fe057313a3aeaa0",
-      "D3D12/LICENSE.txt": "c30b054818f141f016901bbb6260069bed3bdb0ee30bbad52f389258ec1a50af",
-      "Get-NVIDIA-DLSS.cmd": "95b78f9dc5974bb7152ff772f0ea531fb6a50713f0fcc41af24ce6c1ad1c4d06",
-      "LaunchAMD.bat": "000c4b016f0ca71363790317e8fbb62255767d061f87cc604833208d255ac23d",
-      "LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
-      "PLAY.cmd": "08e6705fac487b61e503bdd937e8f7225c7fe0dac6ddc04e27bf264951ee978e",
-      "PRECOMPILE.cmd": "1b011eba31e0fa222854db0226e7cbbdff35f7551de828e0e518706ca1edb634",
-      "README.txt": "0089639faf0b6c702d0273ec8b4f66839c7ad83bbee25f06d6cd745f27bad17b",
-      "victory.exe": "fdc9e229bc8904be0c1b6d9be9eb042c4fb38bd129cbe9f9dfc7a6862cbf43c3"
-    },
-    "identical_upstream_files": {
-      "victory-win10.exe": "victory.exe"
-    }
   }
 }

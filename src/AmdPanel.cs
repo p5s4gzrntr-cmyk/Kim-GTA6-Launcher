@@ -15,9 +15,9 @@ internal static class AmdPanel {
         return File.Exists(Path.Combine(folder,"jaxe.exe")) && File.Exists(Path.Combine(folder,"jaxe.ps1"));
     }
 
-    static string PanelScript(string home,bool jaxe) {
+    static string PanelScript(string home,string resource) {
         byte[] bytes;
-        using(var source=Assembly.GetExecutingAssembly().GetManifestResourceStream(jaxe?"kim-jaxe-panel.ps1":"kim-amd-panel.ps1"))
+        using(var source=Assembly.GetExecutingAssembly().GetManifestResourceStream(resource))
         using(var buffer=new MemoryStream()){source.CopyTo(buffer);bytes=buffer.ToArray();}
         string id;
         using(var hash=SHA256.Create())id=BitConverter.ToString(hash.ComputeHash(bytes)).Replace("-","");
@@ -44,16 +44,20 @@ internal static class AmdPanel {
             if(File.Exists(cmd))return new ProcessStartInfo(cmd){WorkingDirectory=engine,UseShellExecute=true,WindowStyle=ProcessWindowStyle.Hidden};
             return Powershell(original,engine);
         }
+        string resource=jaxe ? "kim-jaxe-panel.ps1" : "kim-amd-panel.ps1";
         if(local){
             using(var input=File.OpenRead(original))
             using(var hash=SHA256.Create()){
-                if(!String.Equals(BitConverter.ToString(hash.ComputeHash(input)).Replace("-",""),jaxe?Build.JaxePanelHash:Build.AmdPanelHash,StringComparison.OrdinalIgnoreCase))
+                string actual=BitConverter.ToString(hash.ComputeHash(input)).Replace("-","");
+                if(jaxe && String.Equals(actual,Build.LegacyJaxePanelHash,StringComparison.OrdinalIgnoreCase))
+                    resource="kim-jaxe-legacy-panel.ps1";
+                else if(!String.Equals(actual,jaxe?Build.JaxePanelHash:Build.AmdPanelHash,StringComparison.OrdinalIgnoreCase))
                     throw new InvalidOperationException("该本地设置面板的版本尚未验证。选择「修改器关闭」可使用原面板，也可以在内置 jaxe 中选择 VIper。");
             }
         }
         string state=local ? engine : Path.Combine(home,"profiles",Runtime.AmdProfile);
         Directory.CreateDirectory(state);
-        var start=Powershell(PanelScript(home,jaxe),engine);
+        var start=Powershell(PanelScript(home,resource),engine);
         var env=start.EnvironmentVariables;
         env["KIM_AMD_STATE"]=state;env["KIM_AMD_ENGINE"]=engine;
         env["KIM_AMD_GAME"]=!String.IsNullOrWhiteSpace(game) && Path.IsPathRooted(game) && File.Exists(game) ? Path.GetDirectoryName(game) : "";
