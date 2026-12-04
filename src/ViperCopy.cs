@@ -7,7 +7,7 @@ using System.Threading;
 using System.Runtime.InteropServices;
 
 internal static class ViperCopy {
-    internal const string Extension = ".kim-viper019-cn.viper";
+    internal const string Extension = ".kim-furrvi-cn.viper";
 
     [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
     static extern bool MoveFileEx(string source, string destination, uint flags);
@@ -20,7 +20,7 @@ internal static class ViperCopy {
 
     static void Publish(string staged, string destination, bool replace) {
         if (!MoveFileEx(staged, destination, replace ? 9u : 8u))
-            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "无法保存 VIper 副本或校验记录：" + destination);
+            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "无法保存 FurrVI 副本或校验记录：" + destination);
     }
 
     internal static void Prepare(string root, string game) {
@@ -29,15 +29,15 @@ internal static class ViperCopy {
         string folder = Path.GetDirectoryName(game);
         string dest = Path.ChangeExtension(game, Extension);
         string receipt = dest + ".kim";
-        string component = Path.Combine(root, "VIper");
+        string component = Path.Combine(root, "FurrVI");
         string guard;
         using (var hash = SHA256.Create())
             guard = BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(game.ToUpperInvariant()))).Replace("-", "");
         using (var gate = new Mutex(false, @"Local\Kim-VIper-" + guard)) {
-            try { if (!gate.WaitOne(TimeSpan.FromMinutes(5))) throw new IOException("另一份启动器正在准备此游戏的 VIper 副本。"); }
+            try { if (!gate.WaitOne(TimeSpan.FromMinutes(5))) throw new IOException("另一份启动器正在准备此游戏的 FurrVI 副本。"); }
             catch (AbandonedMutexException) { }
             try {
-                string key = Digest(game) + " " + Digest(Path.Combine(component,"viper.exe")) + " "
+                string key = Digest(game) + " " + Digest(Path.Combine(component,"viper-patch.exe")) + " "
                     + Digest(Path.Combine(component,"viper_trainer.dll")) + " " + Digest(Path.Combine(component,"viper_trainer.toml"));
                 string[] previous = File.Exists(receipt) ? File.ReadAllLines(receipt) : new string[0];
                 string before = File.Exists(dest) ? Digest(dest) : null;
@@ -45,21 +45,18 @@ internal static class ViperCopy {
                 string stage = Path.Combine(folder, ".kim-viper-" + Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(stage);
                 try {
-                    string input = Path.Combine(stage, GameLocation.FileName);
-                    File.Copy(game, input);
-                    string mods = Path.Combine(stage, "mods");
-                    Directory.CreateDirectory(mods);
-                    foreach (string name in new[] { "viper_trainer.dll", "viper_trainer.toml" })
-                        File.Copy(Path.Combine(component, name), Path.Combine(mods, name));
-                    var args = new ProcessStartInfo(Path.Combine(component, "viper.exe"), "patch " + Runtime.Quote(input)) {
+                    string result = Path.Combine(stage,"game.viper");
+                    string arguments = Runtime.Quote(game) + " --mod " + Runtime.Quote(Path.Combine(component,"viper_trainer.dll")) +
+                        " --config " + Runtime.Quote(Path.Combine(component,"viper_trainer.toml")) + " -o " + Runtime.Quote(result);
+                    var args = new ProcessStartInfo(Path.Combine(component,"viper-patch.exe"),arguments) {
                         WorkingDirectory=stage, UseShellExecute=false, CreateNoWindow=true, RedirectStandardError=true
                     };
                     using (var tool = Process.Start(args)) {
                         string error = tool.StandardError.ReadToEnd();
                         tool.WaitForExit();
-                        if (tool.ExitCode != 0) throw new IOException("VIper 生成副本失败。" + error.Trim());
+                        if (tool.ExitCode != 0) throw new IOException("FurrVI 生成副本失败。" + error.Trim());
                     }
-                    string result = Path.ChangeExtension(input, ".viper");
+
                     string after = Digest(result);
                     if (before != after) {
                         if (before != null && (previous.Length != 2 || before != previous[1]))

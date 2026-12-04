@@ -75,6 +75,31 @@ internal static class SaveLibraryTests {
         Check(File.Exists(Path.Combine(x,"Save Game Header")),"XCL source retained");
         var xAgain=SaveLibrary.Select(h,"XCL",Title,Path.Combine(h,"empty"),roots.Concat(new[]{asXcl.Root}),log);
         Check(xAgain.Root==asXcl.Root,"XCL reuses its working set");
+        // At 20:00 a normal session is saved. At 23:00 the player saves twice in a Mandy session.
+        string previousHome=Path.Combine(h,"old drive"), currentHome=Path.Combine(h,"new drive");
+        string profile=Path.Combine(previousHome,"profiles","VIctory-NVIDIA");
+        string seed=Path.Combine(profile,"data");
+        string mandy=Path.Combine(profile,"mandy-runs",Guid.NewGuid().ToString("N"),"data");
+        const uint evening=1796299200;
+        Write(seed,"SARC0001",evening,0,1);
+        Write(mandy,"SARC0001",evening,0,1);
+        Write(mandy,"SARC0001",evening+10800,0,2);
+        Write(mandy,"SARC0002",evening+10860,0,1);
+        string invalid=Write(mandy,"SARC0002",evening+20000,0,2);
+        File.WriteAllBytes(SaveLibrary.Native(Path.Combine(invalid,"1")),new byte[4]);
+        var discovery=SaveLibrary.ProfileRoots(previousHome).Concat(SaveLibrary.ProfileRoots(currentHome));
+        var resume=SaveLibrary.Select(currentHome,"Darner",Title,seed,discovery,log);
+        Check(resume!=null && resume.Summary.StartsWith("SARC0002") &&
+            Directory.Exists(Path.Combine(profile,"mandy-runs")),"find latest complete save in old Mandy sessions after changing drive");
+        var restored=Directory.GetDirectories(SaveLibrary.Native(Provider(resume.Root)), "SARC0002*").Single();
+        Check(BitConverter.ToUInt32(File.ReadAllBytes(Path.Combine(restored,"v1","0")),32)==evening+10860,
+            "11pm manual save wins over 8pm and an incomplete newer write");
+        var restart=SaveLibrary.Select(currentHome,"Darner",Title,seed,discovery,log);
+        Check(restart.Root==resume.Root,"second reboot keeps the recovered progress");
+        Write(resume.Root,"SARC0001",evening+86400,0,2);
+        var next=SaveLibrary.Select(currentHome,"Darner",Title,seed,discovery,log);
+        Check(next.Summary.StartsWith("SARC0001") && next.Root==resume.Root,
+            "a newer normal session takes precedence over the previous Mandy session");
         return 0;
     }
 }

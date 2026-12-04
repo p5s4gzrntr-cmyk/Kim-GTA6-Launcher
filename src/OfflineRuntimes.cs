@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -19,7 +19,7 @@ internal static class OfflineRuntimes {
         if (!Complete(env["VICTORY_STREAMLINE_DIR"], NvidiaFiles) && Complete(nv, NvidiaFiles))
             env["VICTORY_STREAMLINE_DIR"] = nv;
         string[] fsr = {"amd_fidelityfx_framegeneration_dx12.dll", "amd_fidelityfx_loader_dx12.dll"};
-        string amd = Path.Combine(root, Runtime.AmdProfile, "fidelityfx");
+        string amd = Path.Combine(root, "offline", "fidelityfx");
         if (!Complete(env["VICTORY_FIDELITYFX_DIR"], fsr) && Complete(amd, fsr))
             env["VICTORY_FIDELITYFX_DIR"] = amd;
     }
@@ -27,23 +27,12 @@ internal static class OfflineRuntimes {
     // The Agility SDK is located relative to the owning executable by the Windows loader.
     internal static void InstallAppLocalFiles(string root) {
         string core = Path.Combine(root, "offline", "Agility-1.614.1", "D3D12Core.dll");
-        foreach (string id in new[]{ Runtime.Foxhound, Runtime.Darner, "Mandy" }) {
+        foreach (string id in new[]{ Runtime.Darner, Runtime.ReVictory }) {
             string dir = Path.Combine(root, id, "D3D12");
             Directory.CreateDirectory(dir);
             string dest = Path.Combine(dir,"D3D12Core.dll");
             if (!File.Exists(dest)) File.Copy(core, dest);
-            if (id == Runtime.Foxhound || id == "Mandy") {
-                // Foxhound's own settings panel rebuilds its environment. Its GPU backend
-                // also looks next to the selected renderer for the shared AMD runtime.
-                string amd = Path.Combine(root, Runtime.AmdProfile, "fidelityfx");
-                string local = Path.Combine(root, id, "fidelityfx");
-                Directory.CreateDirectory(local);
-                foreach (string name in new[] {"amd_fidelityfx_loader_dx12.dll", "amd_fidelityfx_framegeneration_dx12.dll",
-                    "AMD-FidelityFX-SDK-LICENSE.md"}) {
-                    string file = Path.Combine(local, name);
-                    if (!File.Exists(file)) File.Copy(Path.Combine(amd, name), file);
-                }
-            }
+
         }
     }
 }

@@ -76,14 +76,31 @@ internal static class SaveLibrary {
         string value = new String(name.Select(c => Char.IsLetterOrDigit(c) || c == '-' || c == '_' || c == '.' ? c : '_').ToArray());
         return value=="." || value==".." ? "title" : value;
     }
-    static IEnumerable<string> Discover(string home, string game, string original) {
-        var roots = new List<string> { original };
+    internal static IEnumerable<string> ProfileRoots(string home) {
         foreach (string profile in Directories(Path.Combine(home, "profiles"))) {
-            roots.Add(Path.Combine(profile, "data"));
-            roots.AddRange(Directories(Path.Combine(profile, "save-sets")).Where(p => Path.GetFileName(p).StartsWith("game-")));
+            yield return Path.Combine(profile, "data");
+            if (Paths.Equals(Path.GetFileName(profile),"XSEmu")) yield return Path.Combine(profile, "runners", "darner", "data");
+            foreach (string set in Directories(Path.Combine(profile, "save-sets")))
+                if (Path.GetFileName(set).StartsWith("game-", StringComparison.OrdinalIgnoreCase)) yield return set;
+            // Each Mandy session writes actual game saves to a separate working copy.
+            foreach (string session in Directories(Path.Combine(profile, "mandy-runs"))) {
+                Guid runId;
+                if (!Guid.TryParseExact(Path.GetFileName(session), "N", out runId)) continue;
+                string data = Path.Combine(session, "data");
+                if (Directory.Exists(Native(data)) && Normal(data)) yield return data;
+            }
         }
+    }
+    static IEnumerable<string> Discover(string home, string game, string original, IEnumerable<string> previousHomes) {
+        var roots = new List<string> { original };
+        foreach (string location in new[]{home}.Concat(previousHomes ?? Enumerable.Empty<string>()).Distinct(Paths))
+            roots.AddRange(ProfileRoots(location));
         string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         roots.Add(Path.Combine(local, "XCL"));
+        roots.Add(Path.Combine(local, "darner", "data"));
+        roots.Add(Path.Combine(local, "revictory", "data"));
+        roots.Add(Path.Combine(local, "victory", "data"));
+        roots.Add(Environment.GetEnvironmentVariable("DARNER_DATA_DIR"));
         roots.Add(Environment.GetEnvironmentVariable("VICTORY_DATA_DIR"));
         roots.Add(Environment.GetEnvironmentVariable("XCL_DATA_ROOT"));
         var bases = new List<string> { Path.GetDirectoryName(game), AppDomain.CurrentDomain.BaseDirectory };
@@ -214,7 +231,7 @@ internal static class SaveLibrary {
         var copied = Read(xcl ? container : files,slot.Name,root,!xcl,xcl);
         if (copied==null || copied.Saved!=slot.Saved) throw new IOException("存档在读取期间发生变化，请再点一次启动。");
     }
-    internal static Result Prepare(string home,string id,string game,string original,Action<string> log) {
+    internal static Result Prepare(string home,string id,string game,string original,Action<string> log,IEnumerable<string> previousHomes=null) {
         if(id=="XCL") {
             string configured=Environment.GetEnvironmentVariable("XCL_DATA_ROOT");
             original=String.IsNullOrEmpty(configured) ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"XCL") : configured;
@@ -222,7 +239,7 @@ internal static class SaveLibrary {
         using(var guard=new Mutex(false,@"Local\PortPilot-SaveSelection-"+id)) {
             try { if(!guard.WaitOne(TimeSpan.FromMinutes(1))) throw new IOException("另一份启动器仍在读取存档。"); }
             catch(AbandonedMutexException) {}
-            try { return Select(home,id,XclTitle(game),original,Discover(home,game,original),log); }
+            try { return Select(home,id,XclTitle(game),original,Discover(home,game,original,previousHomes),log); }
             finally { guard.ReleaseMutex(); }
         }
     }

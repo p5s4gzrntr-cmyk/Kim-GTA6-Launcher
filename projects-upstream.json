@@ -1,0 +1,34 @@
+{
+  "Darner": {
+    "release": "v2026.12.03.02",
+    "commit": "f3840d73d3504c30218debfbc8795b9225447317",
+    "exe": "darner.exe",
+    "exe_sha256": "907ce3eacef1598ffe90f0634e7bae85832a5193a38dc83abc8b79356eaed973",
+    "archive_sha256": "77fca4904c9fd5f15ab6d754f30f8e7e55174d2b40c30871100e03576008f021",
+    "source_sha256": "1c67f1ceb9aa1aaada848d560dee9c2e419a9ec9f76a952532120a1b1502d754"
+  },
+  "XSEmu": {
+    "release": "v0.5.2",
+    "commit": "54e829e5e463194d7da77d30c412eb9281bbab4e",
+    "exe": "XSEmuLauncher/bin/XSEmuLauncher.exe",
+    "exe_sha256": "8cab9e5585c06bb1ae2017514f46a9be10fadbd579006b23133dc4853f912b7a",
+    "archive_sha256": "ba8cd13d7288bc74efcd81c28fac2ae2741be10b8ced606adc5ea0c24bf8d085",
+    "source_sha256": "70cf41f10cfa1eab4e84f1b92da9c1a3e043733040a52e22a1893b13dc748a89"
+  },
+  "ReVIctory": {
+    "release": "v0.3.0",
+    "commit": "ea330ad363c76c66ead7e39991cbec607e9b08a8",
+    "exe": "victory.exe",
+    "exe_sha256": "8c153636593ef7b4a21f6ec5e470302e6f227b5fdce43fb6688c1e3e90c8b249",
+    "archive_sha256": "21e95c70124ce5d45284c15ffe4f981317cea964e9777306aa1bee27ab09f017",
+    "source_sha256": "922ae2fbae54aaef56bd34f6a116d45d5c9135bd624e88e0aeeda9fd0c0362c3"
+  },
+  "AmericasLauncher": {
+    "release": "v2.2.0",
+    "commit": "c65bb9fc545e5aeffc7717cf7950117ecb23a1cd",
+    "exe": "AmericasLauncher.exe",
+    "exe_sha256": "c458a478d341c9bf6270dea2d8a131774a411bfcb73978cc4b885027adfde5e5",
+    "archive_sha256": "b5f9a079894c8906bb87f29acac6f0a0ebf3a96f0814d83d6456ded022aa751e",
+    "source_sha256": "21d49b500c9047dedd50244fcd95bee32155652a6df202aa7907742969469cf7"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "commit": "bc62a2b44faab5d385c054b50c741e84933d5fea",
+  "source_sha256": "6ea04c09022179b65a3fd90a3c8066474161b7d55dbb03bc0e46c8c2fd25e58d",
+  "files": {
+    "LICENSE": "20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95",
+    "NotoSansSC-OFL.txt": "1c05c68c34f9708415aada51f17e1b0092d2cea709bf4a94cd38114f9e73d7d9",
+    "viper-patch.exe": "916e89525d67395641935709357102cb392dec23e9572d9ab442939880332b9b",
+    "viper_trainer.dll": "1c63099eb575fe782801931c12727c64bf0cdd1e0088f60c7c8f0205f0eff091",
+    "viper_trainer.toml": "57c1e9cb6752b2aa35f2f932fe19bdcab7380cc48e7ebd1b739282b40cd6d81d"
+  }
+}
