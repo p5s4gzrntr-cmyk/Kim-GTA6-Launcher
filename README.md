@@ -1,4 +1,4 @@
-# Kim-GTA6启动器 v1.7.2
+# Kim-GTA6启动器 v1.7.6 预览版
 
 Kim 是 Windows x64 的社区游戏启动器。准备好完整游戏目录、DirectX 12 显卡和对应驱动后，从发布页下载 EXE。首次运行时可以选择数据目录，例如 `D:\Kim-GTA6`。[下载发行版](https://github.com/p5s4gzrntr-cmyk/Kim-GTA6-Launcher/releases/latest)
 
@@ -6,7 +6,7 @@ Kim 是 Windows x64 的社区游戏启动器。准备好完整游戏目录、Dir
 
 1. 在 Kim 选择原始 `game_scarlett_master.exe` 或它所在的文件夹。
 2. 在「运行项目」选择引擎或原项目面板。需要换人物时，在下方选择「FurrVI 中文修改器」。
-3. 点击「启动游戏」。选择有原生面板的项目时，在面板里点 Play。进入可操控的剧情后，按 **F4 → 玩家 → 切换模型 → 曼迪**。用方向键移动、回车确认、退格返回。切回时选「恢复原角色」。在 Darner 游戏窗口按下 F4 时，Kim 也会将按键转交给 FurrVI。也可在 Kim 点击「打开 F4 菜单」。
+3. 点击「启动游戏」。项目如果有独立面板，在面板里点 Play。进剧情后按 **F4** 打开菜单。「玩家 → 切换模型 → 曼迪」会尝试接管角色。本次 Darner 实测最多载入 33/39 个外观部件，缺少头部，切换后仍操控露西亚。用 W/S 或上下键选择，回车确认，Esc 或退格返回。搜索框有文字时，退格先删字。游戏前台可直接操作，Kim 的「打开 F4 菜单」也可右键选择上移、下移、确认或返回。
 
 | 运行项目 | 版本 | FurrVI 入口 |
 | --- | --- | --- |
@@ -17,7 +17,7 @@ Kim 是 Windows x64 的社区游戏启动器。准备好完整游戏目录、Dir
 
 FurrVI 的常用菜单和角色名带中文。游戏模型标识可用英文搜索。项目面板使用上游提供的界面语言。FurrVI 在原游戏文件旁创建自己的副本，该目录需要可写空间。
 
-**Darner 的 1440p 设置。** v1.7.0 会把原版专用的 Series X 1440p 档带入 FurrVI，导致进游戏前返回退出码 1。v1.7.2 给 FurrVI 单独保存 F1 设置。遇到上述档位时，以 Series S 的标准 1920×1080 输出启动。已有兼容的 Series X 标准 4K 设置可以沿用。如果需要 Series X 原生 2560×1440，请在 Kim 选择「修改器关闭」，然后在 Darner 的 F1 里选择 Series X 和 1440p。使用 FurrVI 副本时，F1 内改回该组合后点「保存并立即重启」仍会触发 Darner 的原文件检查。
+**Darner 与 1440p 显示器。** 使用 FurrVI 时，在 Kim 的「FurrVI 画面…」选择「Series X · 适配屏幕」，再点击「启动游戏」。Darner 用受支持的 Series X 标准 4K 画面，按当前桌面分辨率显示。在 2560×1440 桌面上即可全屏显示为 2K。另一选项是 Series S 标准 1080p。使用原版文件时可关闭修改器，在 F1 选择 Series X 原生 2560×1440。修改器的 F1 若直接改成原版专用 1440p 并重启，会遇到上游文件校验，再从 Kim 启动可恢复兼容设置。
 
 ## 存档和数据目录
 
@@ -30,8 +30,10 @@ FurrVI 的常用菜单和角色名带中文。游戏模型标识可用英文搜�
 在 Windows x64 准备 Python 3.9 或更新版本，以及含 C# 编译器的 .NET Framework 4.8。下载同版本官方发行附件后运行下列命令。组件包内含对应源码和许可。[组件说明](THIRD_PARTY.md)
 
 ```powershell
-python tools/build.py extract Kim-GTA6-Launcher-v1.7.2.exe components.zip
-python tools/build.py build components.zip Kim-GTA6-Launcher-v1.7.2-local.exe
+python tools/build.py extract Kim-GTA6-Launcher-v1.7.6.exe components.zip
+python tools/build.py build components.zip Kim-GTA6-Launcher-v1.7.6-local.exe
 ```
 
 构建过程校验组件、七种项目与修改器组合、原生面板配置和存档选择。重做组件包可运行 `python tools/build.py pack <组件目录> <输出ZIP>`，同步更新 `components.lock.json`。
+
+**群友首次预热。** 先存档，在 Darner 中按 F1，选 PAGE → TOOLS → PRELOAD SHADERS (RESTARTS THE GAME)，回车再确认。预热完成后游戏会自动重启，缓存留在本机供后续启动复用。

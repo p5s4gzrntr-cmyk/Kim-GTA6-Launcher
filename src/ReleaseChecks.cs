@@ -23,7 +23,7 @@ internal static class ReleaseChecks {
         string modSettings = Path.Combine(modHome, "darner-settings.txt");
         var lines = File.ReadAllLines(modSettings);
         Require(modHome == Path.Combine(profile, "furrvi") && plan.EnvironmentVariables["VICTORY_HOME"] == modHome, "独立修改器配置");
-        Require(lines.Contains("DARNER_MENU_CONSOLE=series-s") && lines.Contains("DARNER_MENU_FRAMEGEN=6") &&
+        Require(lines.Contains("DARNER_MENU_CONSOLE=series-x") && lines.Contains("DARNER_MENU_RES=4k") && lines.Contains("DARNER_FULLSCREEN=1") && lines.Contains("DARNER_MENU_FRAMEGEN=6") &&
             lines.Contains("DARNER_MENU_DLSS=dlaa") && File.Exists(Path.Combine(modHome, "bindings.ini")), "1440p 兼容设置");
         var off = Runtime.Plan(root, Runtime.Darner, game, TrainerMode.Off, home);
         Require(off.EnvironmentVariables["DARNER_HOME"] == profile && File.ReadAllText(original) == old, "原版 1440p 配置");
@@ -56,6 +56,11 @@ internal static class ReleaseChecks {
             FurrMenu.Send(game,true);
             string shortcut=File.ReadAllText(command);
             Require(shortcut.Length==33 && shortcut.StartsWith("K") && click.Substring(1)!=shortcut.Substring(1),"F4 菜单请求");
+            foreach (char action in "UDLREB") {
+                FurrMenu.Send(game,action);
+                string receipt=File.ReadAllText(Path.Combine(folder,"kim-furrvi-menu.request"));
+                Require(receipt.Length==33 && receipt[0]==action,"FurrVI 方向键与确认");
+            }
             var json=new JavaScriptSerializer();
             string local=Path.Combine(home,"local"), cfg=Path.Combine(local,"AmericasLauncher","config.json");
             NativePanels.WriteText(cfg,"{\"ExistingPreference\":\"preserved\",\"Language\":\"it\"}");

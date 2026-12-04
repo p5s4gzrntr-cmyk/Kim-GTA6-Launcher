@@ -28,7 +28,7 @@ internal static class DarnerPicture {
         lines.Add(key + "=" + value);
     }
 
-    internal static void Configure(ProcessStartInfo plan, string profile, string log) {
+    internal static void Configure(ProcessStartInfo plan, string profile, string log, bool? seriesXDisplay = null) {
         string home = Path.Combine(profile, "furrvi");
         string settings = Path.Combine(home, "darner-settings.txt");
         string original = Path.Combine(profile, "darner-settings.txt");
@@ -40,11 +40,26 @@ internal static class DarnerPicture {
                 string input = first ? original : settings;
                 var lines = File.Exists(input) ? File.ReadAllLines(input).ToList() : new List<string>();
                 bool changed = false;
-                bool seriesS = Get(lines, ConsoleKey) == "series-s";
-                if (!seriesS && Get(lines, SeriesXSize) != "4k") {
-                    // The official 1440p and 1080-to-1440 modes require the retail title.
-                    Set(lines, ConsoleKey, "series-s");
-                    seriesS = true;
+                string console = Get(lines, ConsoleKey);
+                bool seriesS = console == "series-s";
+                if (seriesXDisplay.HasValue) {
+                    seriesS = !seriesXDisplay.Value;
+                    Set(lines, ConsoleKey, seriesS ? "series-s" : "series-x");
+                    if (!seriesS) {
+                        Set(lines, SeriesXSize, "4k");
+                        Set(lines, "DARNER_FULLSCREEN", "1");
+                    }
+                    changed = true;
+                } else if (!seriesS && Get(lines, SeriesXSize) != "4k") {
+                    // Use the stock Series X image when X was requested. The host
+                    // presents it at the desktop size, including on 1440p displays.
+                    if (console == "series-x") {
+                        Set(lines, SeriesXSize, "4k");
+                        Set(lines, "DARNER_FULLSCREEN", "1");
+                    } else {
+                        Set(lines, ConsoleKey, "series-s");
+                        seriesS = true;
+                    }
                     changed = true;
                 }
                 if (seriesS && Get(lines, SeriesSOutput) != "") {
@@ -61,10 +76,11 @@ internal static class DarnerPicture {
                 string bindings = Path.Combine(profile, "bindings.ini");
                 string localBindings = Path.Combine(home, "bindings.ini");
                 if (File.Exists(bindings) && !File.Exists(localBindings)) File.Copy(bindings, localBindings);
+                if (plan == null) return;
                 plan.EnvironmentVariables["DARNER_HOME"] = home;
                 plan.EnvironmentVariables["VICTORY_HOME"] = home;
                 Runtime.AppendLog(log, "FurrVI 独立画面设置 · " +
-                    (seriesS ? "Series S 标准 1920×1080 输出" : "Series X 标准 3840×2160 输出") + " · " + settings);
+                    (seriesS ? "Series S 标准 1920×1080 输出" : "Series X 标准 3840×2160 画面") + " · " + settings);
             } finally { gate.ReleaseMutex(); }
         }
     }

@@ -14,6 +14,7 @@ using Microsoft.Win32;
 internal sealed class Launcher : Form {
     readonly Hardware hw=new Hardware();readonly ComboBox projects=new ComboBox();readonly ComboBox game=new ComboBox();int searchId;
     readonly ComboBox trainer=new ComboBox();readonly Label status=new Label();readonly Button launch=new Button();
+    readonly LinkLabel modPicture = new LinkLabel { Text = "FurrVI 画面…", AutoSize = true, Anchor = AnchorStyles.Right, LinkColor = Color.PaleTurquoise };
     readonly FurrMenu furrMenu=new FurrMenu();
     readonly LinkLabel openLog=new LinkLabel();string currentLog;int launchNumber;
     readonly Dictionary<string,TrainerMode> mods=new Dictionary<string,TrainerMode>();
@@ -41,7 +42,13 @@ internal sealed class Launcher : Form {
         directory.Click+=async delegate{searchId++;using(var dlg=new FolderBrowserDialog{Description="选择游戏本体所在的文件夹，也可以选择它的上一级",ShowNewFolderButton=false}){
             if(dlg.ShowDialog(this)==DialogResult.OK)await FindGame(dlg.SelectedPath);
         }};
-        full(TextLine("运行项目",10,true),5);
+        pane.Controls.Add(TextLine("运行项目",10,true),0,5);
+        pane.Controls.Add(modPicture,1,5);
+        var pictureChoices = new ContextMenuStrip();
+        pictureChoices.Items.Add("Series X · 适配屏幕（标准 4K 画面）",null,delegate { SetModPicture(true); });
+        pictureChoices.Items.Add("Series S · 标准 1080p 画面",null,delegate { SetModPicture(false); });
+        modPicture.LinkClicked += delegate { pictureChoices.Show(modPicture,0,modPicture.Height); };
+        FormClosed += delegate { pictureChoices.Dispose(); };
         projects.Dock=DockStyle.Fill;projects.DropDownStyle=ComboBoxStyle.DropDownList;projects.FlatStyle=FlatStyle.Flat;projects.BackColor=Color.FromArgb(43,54,66);projects.ForeColor=Color.White;projects.Items.Add("自动推荐   ·   "+Runtime.ProjectName(hw.Recommended));
         projects.Items.AddRange(Runtime.Projects.Select(Runtime.ProjectName).ToArray());full(projects,6);
         trainer.DropDownStyle=ComboBoxStyle.DropDownList;trainer.FlatStyle=FlatStyle.Flat;trainer.BackColor=Color.FromArgb(43,54,66);trainer.ForeColor=Color.White;
@@ -160,8 +167,15 @@ internal sealed class Launcher : Form {
         trainer.Items.Clear();foreach(var mode in choices)trainer.Items.Add(ModeName(mode));
         trainer.Enabled=choices.Length>1;trainer.SelectedIndex=Math.Max(0,Array.IndexOf(choices,saved));ShowMode();
     }
+    void SetModPicture(bool useX) {
+        try {
+            DarnerPicture.Configure(null, Path.Combine(DataLocation.Current,"profiles",Runtime.NvidiaProfile),null,useX);
+            status.Text = useX ? "下次启动使用 Series X 标准 4K 画面，适配当前桌面分辨率。" : "下次启动使用 Series S 标准 1080p 画面。";
+        } catch (Exception e) { MessageBox.Show(this,e.Message,"FurrVI 画面"); }
+    }
     void ShowMode(){
         if(trainer.SelectedIndex<0)return;
+        modPicture.Visible = Selected == Runtime.Darner && Runtime.Modes(Selected)[trainer.SelectedIndex] == TrainerMode.FurrVI;
         launch.Text=Runtime.HasSettingsPanel(Selected)?"打开项目面板":"启动游戏";
         if(Runtime.Modes(Selected)[trainer.SelectedIndex]==TrainerMode.FurrVI){
             status.Text=Selected==Runtime.Americas?"在面板选 Kim Darner · F4 → 玩家 → 切换模型":Selected==Runtime.Darner?"FurrVI 使用独立画面设置 · F4 → 玩家 → 切换模型":"F4 → 玩家 → 切换模型 → 曼迪";
@@ -172,6 +186,15 @@ internal sealed class Launcher : Form {
     void SaveSettings(){using(var k=Registry.CurrentUser.CreateSubKey(@"Software\PortPilot")){k.SetValue("Game",game.Text);k.SetValue("Project",projects.SelectedIndex==0?"":Selected);foreach(var pair in mods)k.SetValue("Mod-"+pair.Key,((int)pair.Value).ToString());}}
     static void Style(Button b,bool accent){b.FlatStyle=FlatStyle.Flat;b.FlatAppearance.BorderSize=0;b.BackColor=accent?Color.FromArgb(132,223,204):Color.FromArgb(57,70,84);b.ForeColor=accent?Color.FromArgb(15,44,40):Color.White;}
     [STAThread] public static int Main(string[] args){
+        if(args.Length==2 && args[0]=="--furrvi-menu") {
+            string[] names = {"up","down","left","right","confirm","back"};
+            int index=Array.IndexOf(names,args[1]);
+            if(index<0) return 2;
+            using(var key=Registry.CurrentUser.OpenSubKey(@"Software\PortPilot")) {
+                try { FurrMenu.Send(key==null?null:key.GetValue("Game") as string,"UDLREB"[index]);return 0; }
+                catch(IOException) {return 1;} catch(UnauthorizedAccessException) {return 1;}
+            }
+        }
         if(args.Length==1 && args[0]=="--open-furrvi-menu") {
             using(var key=Registry.CurrentUser.OpenSubKey(@"Software\PortPilot")) {
                 try { FurrMenu.Send(key==null ? null : key.GetValue("Game") as string,false);return 0; }
