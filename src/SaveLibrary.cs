@@ -1,10 +1,11 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Xml;
+using Microsoft.Win32;
 
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 
@@ -230,6 +231,170 @@ internal static class SaveLibrary {
         }
         var copied = Read(xcl ? container : files,slot.Name,root,!xcl,xcl);
         if (copied==null || copied.Saved!=slot.Saved) throw new IOException("存档在读取期间发生变化，请再点一次启动。");
+    }
+
+    internal sealed class LarpSavePreview {
+        internal string Text, Source, ImportDescription, ImportSource, ImportKey;
+    }
+
+    static IEnumerable<string> LarpSources(string home, string game, string destination) {
+        var homes = new List<string> { home };
+        using (var older = Registry.CurrentUser.OpenSubKey(@"Software\PortPilot")) {
+            if (older != null) {
+                homes.Add(older.GetValue("DataDirectory") as string);
+                homes.AddRange(older.GetValue("PreviousDataDirectories") as string[] ?? new string[0]);
+            }
+        }
+        homes.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PortPilot"));
+        var existingHomes = homes.Where(p => !String.IsNullOrWhiteSpace(p) && Path.IsPathRooted(p)).Distinct(Paths);
+        return Discover(home, game, destination, existingHomes)
+            .Concat(existingHomes.SelectMany(folder => Directories(Path.Combine(folder, "LarpCity", "profiles"))
+                .Select(profile => Path.Combine(profile, "data"))))
+            .Concat(existingHomes.SelectMany(folder => LarpRuntime.Choices.Select(runtime=>runtime.Data(folder))))
+            .Concat(new[] {Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "larp", "data")});
+    }
+
+    static string Describe(Slot slot) {
+        return slot.Name + " · " + slot.Saved.ToLocalTime().ToString("MM-dd HH:mm:ss");
+    }
+
+    static Slot LocalLarpStory(string destination) {
+        return ReadRoot(destination, "", false).Where(slot => slot.Story).OrderByDescending(slot => slot.Saved).FirstOrDefault();
+    }
+
+    static bool HasLarpProviderFiles(string destination) {
+        string active = Native(Provider(destination));
+        return Directory.Exists(active) && Directory.EnumerateFileSystemEntries(active).Any();
+    }
+
+    static List<Slot> AvailableLarpSlots(string destination, IEnumerable<string> sources) {
+        return sources.Where(root => !String.IsNullOrWhiteSpace(root) && Directory.Exists(Native(root)))
+            .Select(Path.GetFullPath).Where(root => !Paths.Equals(root, destination)).Distinct(Paths)
+            .SelectMany(root => ReadRoot(root, "", false)).ToList();
+    }
+
+    static Slot LatestStory(IEnumerable<Slot> slots) {
+        return slots.Where(slot => slot.Story).OrderByDescending(slot => slot.Saved)
+            .ThenBy(slot => slot.Root, Paths).FirstOrDefault();
+    }
+
+    static string ImportKey(Slot slot) {
+        return slot.Root + "|" + slot.Name + "|" + slot.Saved.Ticks;
+    }
+
+    internal static LarpSavePreview PreviewLarp(string home, string game, string destination) {
+        return DescribeLarpProfile(destination, LarpSources(home, game, destination));
+    }
+
+    internal static LarpSavePreview DescribeLarpProfile(string destination, IEnumerable<string> sources) {
+        destination = Path.GetFullPath(destination);
+        Slot local = LocalLarpStory(destination);
+        if (local != null) return new LarpSavePreview { Text = "本地剧情存档 · " + Describe(local), Source = local.Root };
+        bool blocked = HasLarpProviderFiles(destination);
+        Slot latest = LatestStory(AvailableLarpSlots(destination, sources));
+        if (latest == null) return new LarpSavePreview {
+            Text = blocked ? "现有目录里找不到完整剧情档" : "未找到可用剧情档",
+            Source = destination
+        };
+        return new LarpSavePreview {
+            Text = (blocked ? "可手动导入 · " : "启动时会导入 · ") + Describe(latest),
+            Source = latest.Root,
+            ImportKey = ImportKey(latest),
+            ImportSource = latest.Root,
+            ImportDescription = Describe(latest)
+        };
+    }
+
+    internal static void PrepareLarpProfile(string home, string game, string destination, Action<string> log) {
+        ImportLarpProfile(destination, LarpSources(home, game, destination), log);
+    }
+
+    internal static string RecoverLarpProfile(string home, string game, string destination, string confirmed) {
+        if (String.IsNullOrEmpty(confirmed)) throw new ArgumentException("请重新选择要导入的旧存档。");
+        string result = null;
+        ImportLarpProfile(destination, LarpSources(home, game, destination), message => result = message, confirmed);
+        return result;
+    }
+
+    internal static void ImportLarpProfile(string destination, IEnumerable<string> sources, Action<string> log, string confirmed = null) {
+        destination = Path.GetFullPath(destination);
+        string active = Provider(destination);
+        var local = LocalLarpStory(destination);
+        if (local != null) {
+            if (confirmed != null) throw new IOException("这个目录已经有完整剧情存档，请重新查看存档预览。");
+            log("本地存档 " + Describe(local));
+            return;
+        }
+        if (confirmed == null && HasLarpProviderFiles(destination)) {
+            log("现有目录里找不到完整剧情档。可在 Kim 中选择「导入旧档」。位置 " + active);
+            return;
+        }
+
+        var slots = AvailableLarpSlots(destination, sources);
+        var latest = LatestStory(slots);
+        if (confirmed != null && (latest == null || !Paths.Equals(confirmed, ImportKey(latest))))
+            throw new IOException("可导入的旧存档发生了变化，请核对新的槽位和时间后再导入。");
+        if (latest == null) {
+            log("没有找到可导入的完整旧剧情存档，使用当前项目目录。");
+            return;
+        }
+        // Copy one profile's latest revision of each slot and its context.
+        // Mixing unrelated providers can bring over another playthrough's Player state.
+        var chosen = slots.Where(slot => Paths.Equals(slot.Root, latest.Root)).OrderByDescending(slot => slot.Saved)
+            .ThenByDescending(slot => slot.Current).GroupBy(slot => slot.Name).Select(group => group.First()).ToArray();
+        string parent = Path.GetDirectoryName(destination);
+        string staged = Path.Combine(parent, ".save-import-" + Guid.NewGuid().ToString("N"));
+        string backup = null;
+        try {
+            Directory.CreateDirectory(Native(staged));
+            foreach (var slot in chosen) CopySlot(slot, staged, "", false);
+            string storage = Path.Combine(TitleId, "storage");
+            CopyMissingStorage(Path.Combine(latest.Root, storage), Path.Combine(destination, storage));
+            Directory.CreateDirectory(Native(Path.GetDirectoryName(active)));
+            if (Directory.Exists(Native(active))) {
+                if (!Normal(active)) throw new IOException("现有存档目录指向另一个位置。");
+                if (HasLarpProviderFiles(destination) && confirmed != null) {
+                    if (LocalLarpStory(destination) != null) throw new IOException("检测到新的本地存档，导入已取消。");
+                    string backups = Path.Combine(parent, "save-backups");
+                    Directory.CreateDirectory(Native(backups));
+                    backup = Path.Combine(backups, DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N"));
+                    Directory.Move(Native(active), Native(backup));
+                } else {
+                    Directory.Delete(Native(active), false);
+                }
+            }
+            try {
+                Directory.Move(Native(Provider(staged)), Native(active));
+            } catch {
+                if (backup != null && !Directory.Exists(Native(active)))
+                    Directory.Move(Native(backup), Native(active));
+                throw;
+            }
+        } finally {
+            if (Paths.Equals(Path.GetDirectoryName(Path.GetFullPath(staged)), parent)
+                && Directory.Exists(Native(staged)) && Normal(staged)) Directory.Delete(Native(staged), true);
+        }
+        log("已导入旧版存档 " + Describe(latest) + "（" + chosen.Count(slot => slot.Story) + " 个剧情槽位）"
+            + (backup == null ? "" : " · 原目录备份 " + backup));
+    }
+
+    static void CopyMissingStorage(string source, string destination) {
+        if (!Directory.Exists(Native(source)) || !Normal(source)) return;
+        Directory.CreateDirectory(Native(destination));
+        if (!Normal(destination)) throw new IOException("存档目录指向另一个位置，无法自动合并。");
+        foreach (string path in Directory.GetFiles(Native(source)).Select(DisplayPath).Where(Normal)) {
+            string target = Path.Combine(destination, Path.GetFileName(path));
+            if (File.Exists(Native(target))) continue;
+            string partial = target + ".kim-" + Guid.NewGuid().ToString("N");
+            try {
+                File.Copy(Native(path), Native(partial));
+                if (!File.Exists(Native(target))) File.Move(Native(partial), Native(target));
+            } finally {
+                if (File.Exists(Native(partial))) File.Delete(Native(partial));
+            }
+        }
+        foreach (string subdirectory in Directories(source))
+            CopyMissingStorage(subdirectory, Path.Combine(destination, Path.GetFileName(subdirectory)));
     }
     internal static Result Prepare(string home,string id,string game,string original,Action<string> log,IEnumerable<string> previousHomes=null) {
         if(id=="XCL") {

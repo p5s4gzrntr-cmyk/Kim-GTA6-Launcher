@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 internal sealed class Hardware {
@@ -24,24 +24,4 @@ internal sealed class Hardware {
         }catch(ExternalException){}finally{if(factory!=IntPtr.Zero)Marshal.Release(factory);}
     }
     public double VramGiB{get{return Video/1073741824.0;}}
-    public int Threads=Environment.ProcessorCount;
-    public bool SupportedRadeon {
-        get { return Vendor==0x1002 && System.Text.RegularExpressions.Regex.IsMatch(Gpu,@"\bRX\s*[679]\d{3}(?!\d)",
-                    System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant); }
-    }
-    public string Recommended { get { return Vendor==0x1002 ? Runtime.ReVictory : Runtime.Darner; } }
-    public string Reason {
-        get {
-            bool rtx=Vendor==0x10de && Gpu.IndexOf("RTX",StringComparison.OrdinalIgnoreCase)>=0;
-            string reason;
-            if(Vendor==0x1002){
-                reason="检测到 AMD 显卡，默认选择 ReVIctory，可在项目面板中调整 FSR 和画质。";
-            }else if(rtx){
-                reason="检测到 GeForce RTX，默认选择 Darner，可在 F1 菜单调整 DLSS。";
-            }else{
-                reason="可手动选择运行项目。";
-            }
-            return reason+(Ram>0 && Ram/1073741824.0<31?" 系统内存低于 32 GB，重场景可能出现换页。":"");
-        }
-    }
 }

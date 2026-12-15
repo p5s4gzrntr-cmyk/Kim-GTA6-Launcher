@@ -1,9 +1,0 @@
-{
-  "repository": "https://github.com/trustno1-coder/VIctory-NVIDIA",
-  "release": "v2026.11.28.03",
-  "commit": "f4608f0c5d139e0da4f9a47ecfd4be833d264a39",
-  "source_zip": "https://codeload.github.com/trustno1-coder/VIctory-NVIDIA/zip/f4608f0c5d139e0da4f9a47ecfd4be833d264a39",
-  "source_sha256": "bf1a570bb6b84f6110b7b74c47e96dcb12e87df37482741b32b3686ddce8d528",
-  "official_exe_sha256": "1039c044bbb67760323f3abff7d17b924997c82c09a3ed5834eedb2e11528d8f",
-  "trainer_exe_sha256": "09e6ecc0adb97d30f3c035df74132cd2fad111c84fade3cc9e5f406ec488e554"
-}
