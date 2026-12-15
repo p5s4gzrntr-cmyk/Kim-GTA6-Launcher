@@ -68,7 +68,7 @@ internal sealed class LarpRuntime {
             File.WriteAllText(marker,CoreHash);
         }
         if(selection.Kerosene)InstallKerosene(folder,RuntimeFolder(root));
-        if(selection.Menyoo)InstallMenyoo(folder);
+        if(selection.Menyoo)InstallMenyoo(folder, selection.Online);
         string args=LaunchArguments(game,selection.Console);
         if(this==LarpAmd)args+=" -- -skipToIIS";
         string rate=selection.FrameRate>0?selection.FrameRate.ToString(CultureInfo.InvariantCulture):null;
@@ -112,11 +112,12 @@ internal sealed class LarpRuntime {
             if (mods == LarpMods.Kerosene) return VodkaKeroseneFolder(root, VodkaVersion);
             if (mods == LarpMods.Off) return canonical;
             return Path.Combine(root, "Vodka", "runtime", "variants", VodkaVersion,
-                mods == LarpMods.Menyoo ? "menyoo" : "kerosene-menyoo");
+                mods == LarpMods.MenyooOnline ? "menyoo-mp" : mods == LarpMods.Menyoo ? "menyoo" : "kerosene-menyoo");
         }
         if(!IsPreview)return mods==LarpMods.Off?canonical:Path.Combine(canonical,"variants",mods.ToString());
         string variant;
         switch (mods) {
+            case LarpMods.MenyooOnline: variant = "menyoo-mp"; break;
             case LarpMods.Menyoo: variant = "menyoo"; break;
             case LarpMods.KeroseneAndMenyoo: variant = "kerosene-menyoo"; break;
             default: return canonical;
@@ -186,7 +187,7 @@ internal sealed class LarpRuntime {
         }
         if (selection.Kerosene) InstallKerosene(larp,
             File.Exists(Path.Combine(originalLarp, "mods", "Kerosene", "settings.ini")) ? originalLarp : previous);
-        if (selection.Menyoo) InstallMenyoo(larp);
+        if (selection.Menyoo) InstallMenyoo(larp, selection.Online);
 
         string configuration = Path.Combine(originalLarp, "options.ini");
         var options = ReadOptions(File.Exists(configuration) ? configuration : Path.Combine(larp, "options.ini"));
@@ -233,7 +234,7 @@ internal sealed class LarpRuntime {
         SeedVodkaPreference(previous, folder, "settings.ini");
         if (selection.Menyoo)
             SeedVodkaPreference(previous, folder, Path.Combine("menyooStuff", "menyooConfig.ini"));
-        if (selection.Menyoo) InstallMenyoo(folder);
+        if (selection.Menyoo) InstallMenyoo(folder, selection.Online);
         if (selection.Kerosene) {
             string currentKero = VodkaKeroseneFolder(root, VodkaVersion);
             string prior = File.Exists(Path.Combine(currentKero, "mods", "Kerosene", "settings.ini"))
@@ -392,15 +393,24 @@ internal sealed class LarpRuntime {
         }
     }
 
-    static void InstallMenyoo(string larp) {
-        string marker = Path.Combine(larp, ".kim-menyoo-4.3.0");
+    const string OnlineHash = "F26B7E431375057DF3685FBFA74C0CA4DD6A23FB100988C230C007DA40AEC37A";
+    static bool ValidOnlineCore(string file) {
+        if (!File.Exists(file)) return false;
+        using (var sha = SHA256.Create())
+        using (var stream = File.OpenRead(file))
+            return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "") == OnlineHash;
+    }
+
+    static void InstallMenyoo(string larp, bool online) {
+        string marker = Path.Combine(larp, online ? ".kim-menyoo-mp-4.3.0" : ".kim-menyoo-4.3.0");
         string core = Path.Combine(larp, "mods", "MenyooDX12.dll");
         string addon = Path.Combine(larp, "menyooStuff", "plugins", "menyoo_chaos_pack.dll");
         string config = Path.Combine(larp, "menyooStuff", "menyooConfig.ini");
-        if (!File.Exists(marker) || !File.Exists(core) || !File.Exists(addon) || !File.Exists(config)
+        if (!File.Exists(marker) || (online ? !ValidOnlineCore(core) : !File.Exists(core) || !File.Exists(addon)) || !File.Exists(config)
             || !File.Exists(Path.Combine(larp, "menyooStuff", "languages", "zh-CN.json"))) {
             bool seedHotkey = !File.Exists(config);
-            Extract("menyoo-story.zip", "", larp);
+            Extract(online ? "menyoo-online.zip" : "menyoo-story.zip", "", larp);
+            if (online && !ValidOnlineCore(core)) throw new InvalidDataException("Menyoo 联机组件校验失败。");
             if (seedHotkey) {
                 string stock = File.ReadAllText(config);
                 string customized = Regex.Replace(stock, @"(?im)^([ \t]*open_key[ \t]*=[ \t]*)118\b",

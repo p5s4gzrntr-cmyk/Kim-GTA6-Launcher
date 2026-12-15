@@ -11,11 +11,11 @@ using System.Runtime.InteropServices;
 
 [assembly: AssemblyTitle("Kim-GTA6 启动器")]
 [assembly: AssemblyProduct("Kim-GTA6 启动器")]
-[assembly: AssemblyVersion("1.9.7.0")]
-[assembly: AssemblyFileVersion("1.9.7.0")]
+[assembly: AssemblyVersion("1.9.8.0")]
+[assembly: AssemblyFileVersion("1.9.8.0")]
 
 internal sealed class Launcher : Form {
-    const string TitleText = "Kim-GTA6 启动器 v1.9.7";
+    const string TitleText = "Kim-GTA6 启动器 v1.9.8";
     const string Prefs = @"Software\KimGTA6\LarpCity";
     static readonly int[] RateValues = { 0, -1, 30, 40, 60 };
     static readonly string[] VodkaResolutions = { null, "1280x720", "1664x936", "1920x1080", "2560x1440", "3840x2160", "3440x1440" };
@@ -153,7 +153,7 @@ internal sealed class Launcher : Form {
         Put(this,play,616,485,334,64,20,true);
         var guide=Put(this,new ActionKey("使用说明","file"),616,561,161,44,14);
         var updates=Put(this,new ActionKey("检查更新","open"),789,561,161,44,14);
-        guide.Click+=delegate{Open("https://github.com/p5s4gzrntr-cmyk/Kim-GTA6-Launcher/blob/v1.9.7/README.md");};
+        guide.Click+=delegate{Open("https://github.com/p5s4gzrntr-cmyk/Kim-GTA6-Launcher/blob/v1.9.8/README.md");};
         updates.Click+=delegate{Open("https://github.com/p5s4gzrntr-cmyk/Kim-GTA6-Launcher/releases/latest");};
         Line(this,"项目主页",29,615,78,36,13,Theme.Muted);
         currentHome=Put(this,new ActionKey("运行项目","open","link"),105,615,165,36,13);
@@ -167,6 +167,7 @@ internal sealed class Launcher : Form {
             string hotkeys="F10  画面设置";
             if(mod.SelectedIndex==1||mod.SelectedIndex==3)hotkeys+="      F4  KERO";
             if(mod.SelectedIndex==2||mod.SelectedIndex==3)hotkeys+="      Insert  Menyoo";
+            if (mod.SelectedIndex==(int)LarpMods.MenyooOnline) hotkeys+="      Insert  在线联机 → 创建或加入";
             keys.Text=hotkeys.Trim();
         };
         save.TextChanged+=delegate{save.AccessibleDescription=save.Text;};
@@ -366,13 +367,13 @@ internal sealed class Launcher : Form {
             mod.SelectedIndex = -1;
             mod.Items.Clear();
             foreach(LarpMods mode in LarpModChoices)
-                mod.Items.Add(LarpLaunchOptions.ModLabel(mode)+(mode!=LarpMods.Off && !vodka?"（测试）":""));
+                mod.Items.Add(LarpLaunchOptions.ModLabel(mode)+(mode!=LarpMods.Off && mode!=LarpMods.MenyooOnline && !vodka?"（测试）":""));
             mod.SelectedIndex = vodka ? vodkaModIndex : modPrefs[runtime.Id];
         } finally { mod.ResumeLayout(false); }
         mod.Enabled = !busy && runtime.SupportsMods;
         rate.Items[1]=runtime.IsPreview?"options.ini":"项目默认";
         if(rate.SelectedIndex==1)rate.Text=(string)rate.Items[1];
-        hints.SetToolTip(mod, "进剧情后按 F4 打开 KERO，按 Insert 打开 Menyoo。双菜单请分别打开。");
+        hints.SetToolTip(mod, "进剧情后按 F4 打开 KERO，按 Insert 打开 Menyoo。联机版选「在线联机」，用邀请码加入。");
     }
 
     void SetBusy(bool running) { SetBusyWithTitle(running,"运行中"); }

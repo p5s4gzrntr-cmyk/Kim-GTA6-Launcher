@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 internal enum LarpConsole { Follow, SeriesX, SeriesS }
 internal enum LarpWindow { Follow, Borderless, Windowed }
 internal enum VodkaWarmup { Fast, Balanced, Full }
-internal enum LarpMods { Off, Kerosene, Menyoo, KeroseneAndMenyoo }
+internal enum LarpMods { Off, Kerosene, Menyoo, KeroseneAndMenyoo, MenyooOnline }
 
 internal sealed class LarpLaunchOptions {
     internal LarpConsole Console;
@@ -26,12 +26,14 @@ internal sealed class LarpLaunchOptions {
     }
     internal LarpMods Mods;
     internal bool Kerosene { get { return Mods == LarpMods.Kerosene || Mods == LarpMods.KeroseneAndMenyoo; } }
-    internal bool Menyoo { get { return Mods == LarpMods.Menyoo || Mods == LarpMods.KeroseneAndMenyoo; } }
+    internal bool Online { get { return Mods == LarpMods.MenyooOnline; } }
+    internal bool Menyoo { get { return Online || Mods == LarpMods.Menyoo || Mods == LarpMods.KeroseneAndMenyoo; } }
 
     internal static string ModLabel(LarpMods mods) {
         switch (mods) {
             case LarpMods.Kerosene: return "KERO 0.12.1 中文 · F4";
-            case LarpMods.Menyoo: return "Menyoo 4.3.0 中文 · Insert";
+            case LarpMods.Menyoo: return "Menyoo 中文单机版 · Insert";
+            case LarpMods.MenyooOnline: return "Menyoo 中文联机版 · Insert";
             case LarpMods.KeroseneAndMenyoo: return "KERO F4 + Menyoo Insert";
             default: return "修改器关闭";
         }

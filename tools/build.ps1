@@ -40,13 +40,18 @@ if (![Text.Encoding]::ASCII.GetString($localizedVodka).Contains('VODKA-BUILD-ID:
 }
 $localizedVodka = $null
 
-function New-MenyooStoryBundle([string]$Source,[string]$Destination) {
+function New-MenyooBundle([string]$Source,[string]$Destination,[switch]$Online) {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $prefix = 'Menyoo-DX12-v4.3.0-Windows-x64/'
     $required = [ordered]@{
         'bins/trainer/dxgi.dll' = 'mods/MenyooDX12.dll'
         'addons/menyoo_chaos_pack.dll' = 'menyooStuff/plugins/menyoo_chaos_pack.dll'
         'LICENSE' = 'Menyoo-LICENSE.txt'
+    }
+    if ($Online) {
+        $required.Remove('bins/trainer/dxgi.dll')
+        $required.Remove('addons/menyoo_chaos_pack.dll')
+        $required['bins/both/dxgi.dll'] = 'mods/MenyooDX12.dll'
     }
     $original = [IO.Compression.ZipFile]::OpenRead($Source)
     try {
@@ -136,6 +141,7 @@ $compilerArgs = @(
     "/win32icon:$root\assets\kim.ico","/win32manifest:$root\src\app.manifest","/out:$Output"
 )
 $staging = Join-Path ([IO.Path]::GetTempPath()) ('kim-menyoo-story-' + [Guid]::NewGuid().ToString('N') + '.zip')
+$onlineStaging = Join-Path ([IO.Path]::GetTempPath()) ('kim-menyoo-mp-' + [Guid]::NewGuid().ToString('N') + '.zip')
 $vodkaStaging = Join-Path ([IO.Path]::GetTempPath()) ('kim-vodka-runtimes-' + [Guid]::NewGuid().ToString('N') + '.zip')
 $vodkaChineseStaging = Join-Path ([IO.Path]::GetTempPath()) ('kim-vodka-zh-' + [Guid]::NewGuid().ToString('N') + '.zip')
 $nrStaging = Join-Path ([IO.Path]::GetTempPath()) ('kim-neural-' + [Guid]::NewGuid().ToString('N') + '.zip')
@@ -149,14 +155,16 @@ try {
             [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive,(Join-Path "$root\assets" $notice),$notice)
         }
     } finally { $archive.Dispose() }
-    New-MenyooStoryBundle $MenyooPackage $staging
+    New-MenyooBundle $MenyooPackage $staging
+    New-MenyooBundle $MenyooPackage $onlineStaging -Online
     New-VodkaRuntimeBundle $VodkaRuntimes $vodkaStaging
     New-VodkaChineseBundle $VodkaPackage $VodkaChineseExecutable $vodkaChineseStaging
-    $mods = @("/resource:$KerosenePackage,kerosene-larp.zip","/resource:$staging,menyoo-story.zip")
+    $mods = @("/resource:$KerosenePackage,kerosene-larp.zip","/resource:$staging,menyoo-story.zip","/resource:$onlineStaging,menyoo-online.zip")
     $vodka = @("/resource:$vodkaChineseStaging,vodka-win64.zip","/resource:$vodkaStaging,vodka-runtimes.zip")
     & $compiler "/resource:$nrStaging,neural-model.zip" @compilerArgs @embedded @mods @vodka @files
     if ($LASTEXITCODE -ne 0) { throw 'Kim compilation failed' }
 } finally {
+    if (Test-Path -LiteralPath $onlineStaging) { Remove-Item -LiteralPath $onlineStaging }
     if (Test-Path -LiteralPath $nrStaging) { Remove-Item -LiteralPath $nrStaging }
     if (Test-Path -LiteralPath $staging) { Remove-Item -LiteralPath $staging }
     if (Test-Path -LiteralPath $vodkaStaging) { Remove-Item -LiteralPath $vodkaStaging }

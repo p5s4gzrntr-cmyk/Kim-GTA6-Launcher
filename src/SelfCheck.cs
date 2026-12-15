@@ -17,7 +17,7 @@ internal static class SelfCheck {
             Directory.CreateDirectory(Path.GetDirectoryName(game));
             File.WriteAllText(game, "Path fixture only. The game is not executed.");
             var resources = Assembly.GetExecutingAssembly().GetManifestResourceNames().Where(name => name.EndsWith(".zip")).OrderBy(name => name).ToArray();
-            Assert(new HashSet<string>(resources).SetEquals(new[]{"kerosene-larp.zip","larp-amd-473.zip","larp-amd.zip","larp-nvidia.zip","menyoo-story.zip","neural-model.zip","vodka-runtimes.zip","vodka-win64.zip"}),"embedded packages");
+            Assert(new HashSet<string>(resources).SetEquals(new[]{"kerosene-larp.zip","larp-amd-473.zip","larp-amd.zip","larp-nvidia.zip","menyoo-online.zip","menyoo-story.zip","neural-model.zip","vodka-runtimes.zip","vodka-win64.zip"}),"embedded packages");
             string oldNr;
             string sample = "[picture]\r\nframe_generation = 2x\r\n[untested]\r\nother = true\r\n";
             string enabled = NeuralModel.Edit(sample, "on", out oldNr);
@@ -41,7 +41,7 @@ internal static class SelfCheck {
             Assert(!NeuralModel.Enabled(nrRoot) && File.Exists(model), "disable without removal");
             NeuralModel.Install(nrRoot,null,true);
             Assert(NeuralModel.Enabled(nrRoot) && File.ReadAllText(ini+".before-dlss5.bak")==sample,"reenable and backup");
-            lines.Add("Embedded DLSS 5 offline install passed: signature, hash, 4 modes, notices, toggle, backup.");
+            lines.Add("Embedded DLSS 5 offline install passed: signature, hash, 5 modes, notices, toggle, backup.");
             var data = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var runtime in new[] { LarpRuntime.Nvidia, LarpRuntime.Amd }) {
                 Assert(!resources.Contains("riptide-larp.zip"), "Retired trainer excluded");
@@ -128,8 +128,12 @@ internal static class SelfCheck {
                 lines.Add(extra+" passed CLI setup, runtime extraction, options and isolated folders.");
             }
             VerifyVodka(output, game, data);
-            lines.Add("Vodka fast default, balanced and full warmup across all four trainer selections verified.");
+            lines.Add("Vodka fast default, balanced and full warmup across all five trainer selections verified.");
             lines.Add("Vodka v" + LarpRuntime.VodkaVersion + " passed Chinese F10 build, 182 shader files, binding recovery, 1440p, DLSS/XeSS/FSR options, and isolated Kerosene, Menyoo and combined deployment.");
+            foreach (var runtime in LarpRuntime.Choices) {
+                VerifyOnline(runtime,output,game);
+                lines.Add(runtime+" Menyoo Both, Chinese co-op, hotkey, isolation, config retention and recovery passed.");
+            }
             VerifySession(output);
             lines.Add("Actual picture, pipeline progress, and device-removal diagnostics verified.");
             VerifySaveRecovery(output);
@@ -141,6 +145,31 @@ internal static class SelfCheck {
             File.WriteAllLines(Path.Combine(output, "result.txt"), lines);
             return 1;
         }
+    }
+
+    static void VerifyOnline(LarpRuntime runtime, string root, string game) {
+        var options=new LarpLaunchOptions { Mods=LarpMods.MenyooOnline, FrameRate=60 };
+        var run=runtime.Prepare(root,game,options);
+        string folder=run.WorkingDirectory;
+        foreach(LarpMods other in Enum.GetValues(typeof(LarpMods)))
+            if(other!=options.Mods)Assert(!String.Equals(folder,runtime.RuntimeFolder(root,other),StringComparison.OrdinalIgnoreCase),"online isolation");
+        Assert(run.EnvironmentVariables["LARP_NO_MODS"]==null && run.EnvironmentVariables["LARP_DATA_DIR"]==runtime.Data(root)
+            && run.EnvironmentVariables["LARP_CACHE_DIR"]==runtime.Cache(root),"online shares game data only");
+        Assert(!options.Kerosene && options.Menyoo && options.Online,"online selection");
+        string stuff=Path.Combine(folder,"menyooStuff"), dll=Path.Combine(folder,"mods","MenyooDX12.dll");
+        string config=Path.Combine(stuff,"menyooConfig.ini");
+        string zh=File.ReadAllText(Path.Combine(stuff,"languages","zh-CN.json"));
+        Assert(zh.Contains("创建剧情合作") && zh.Contains("创建自由漫游") && zh.Contains("输入代码加入"),"online translation");
+        Assert(File.ReadAllText(config).Contains("language = zh-CN") && File.ReadAllText(config).Contains("open_key = 45"),"online defaults");
+        Assert(File.Exists(dll) && !File.Exists(Path.Combine(folder,"mods","Kerosene.asi")) &&
+            !File.Exists(Path.Combine(stuff,"plugins","menyoo_chaos_pack.dll")),"online single loader");
+        File.AppendAllText(config,"\r\n; keep-online");
+        File.WriteAllText(dll,"test fixture");
+        runtime.Prepare(root,game,options);
+        using (var sha=SHA256.Create())
+        using (var stream=File.OpenRead(dll))
+            Assert(BitConverter.ToString(sha.ComputeHash(stream)).Replace("-","")=="F26B7E431375057DF3685FBFA74C0CA4DD6A23FB100988C230C007DA40AEC37A","Both hash");
+        Assert(File.ReadAllText(config).EndsWith("; keep-online"),"online config retained");
     }
 
     static void CheckMenyoo(string folder) {

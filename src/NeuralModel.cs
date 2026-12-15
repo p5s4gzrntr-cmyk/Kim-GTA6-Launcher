@@ -222,7 +222,7 @@ internal sealed class NeuralDialog : Form {
         bool found=false;
         foreach(LarpMods mode in Enum.GetValues(typeof(LarpMods))) found |= File.Exists(NeuralModel.ModelPath(root,mode));
         enable.Enabled=found;
-        state.Text=(found ? "已找到模型文件" : "模型未安装") + "  ·  当前设置为" + (NeuralModel.Enabled(root) ? "开启" : "关闭") + "。四种修改器组合共用开关。";
+        state.Text=(found ? "已找到模型文件" : "模型未安装") + "  ·  当前设置为" + (NeuralModel.Enabled(root) ? "开启" : "关闭") + "。各修改器模式共用开关。";
     }
     async Task Run(string source, bool on, bool online) {
         if (running) return;
@@ -248,7 +248,7 @@ internal sealed class NeuralDialog : Form {
                 client=null;
                 source=tmp;
             }
-            state.Text=source==NeuralModel.Bundled ? "正在解压、校验并安装内置模型…" : on ? "正在核对模型 SHA-256 和签名者，并配置四种启动方式…" : "正在关闭…";
+            state.Text=source==NeuralModel.Bundled ? "正在解压、校验并安装内置模型…" : on ? "正在核对模型 SHA-256 和签名者，并配置所有启动方式…" : "正在关闭…";
             await Task.Run(()=>NeuralModel.Apply(root,source,on));
             UpdateState();
             state.Text=on ? "已配置开启。下次进游戏后，在 F10 查看是否显示 Active at。" : "已关闭神经渲染，保留模型文件。";
