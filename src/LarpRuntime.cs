@@ -17,65 +17,57 @@ internal sealed class LarpRuntime {
     const int StyleIndex = -16;
     const int Caption = 0x00C00000;
     internal const string Version = "1.4-rc.1";
-    internal const string VodkaVersion = "0.7.3";
-    internal const string PreviousVodkaVersion = "0.7.2";
+    internal const string VodkaVersion = "0.7.4";
+    internal const string PreviousVodkaVersion = "0.7.3";
     internal const string ModVersion = "0.12.1-alpha";
     internal static readonly LarpRuntime Nvidia = new LarpRuntime("NVIDIA", "nvidia");
     internal static readonly LarpRuntime Amd = new LarpRuntime("AMD", "amd");
     internal static readonly LarpRuntime Vodka = new LarpRuntime("NVIDIA / AMD（实验性）", "vodka");
-    internal static readonly LarpRuntime Yotikz = new LarpRuntime("Yotikz v2.7","yotikz");
-    internal static readonly LarpRuntime Kovak = new LarpRuntime("Project Kovak v0.8.0","kovak");
     internal static readonly LarpRuntime LarpAmd = new LarpRuntime("LARP-AMD 4.7.3","larp-amd");
-    internal static readonly LarpRuntime[] Choices = { Vodka, LarpAmd, Yotikz, Kovak, Nvidia, Amd };
+    internal static readonly LarpRuntime[] Choices = { Vodka, LarpAmd, Nvidia, Amd };
     internal bool IsPreview { get { return this==Nvidia || this==Amd; } }
-    internal bool SupportsMods { get { return this!=Yotikz; } }
+    internal bool SupportsMods { get { return true; } }
     internal bool SupportsPicture { get { return !IsPreview; } }
-    internal string Prefix { get { return this==Yotikz?"YOTIKZ_":this==Kovak?"KOVAK_":"LARP_"; } }
+    internal string Prefix { get { return "LARP_"; } }
     internal string ProjectUrl {
         get {
             if(IsVodka)return VodkaUrl;
-            if(this==Yotikz)return "https://github.com/Kosko4578/yotikz/releases";
-            if(this==Kovak)return "https://github.com/wagnur/Project-Kovak/releases";
             if(this==LarpAmd)return "https://github.com/iceboerg00/larp-amd/releases/tag/amd-4.7.3";
             return ReleaseUrl;
         }
     }
-    string CoreVersion { get { return this==Yotikz?"2.7":this==Kovak?"0.8.0":"4.7.3"; } }
-    string ProjectFolder { get { return this==Yotikz?"Yotikz":this==Kovak?"Kovak":"LARP-AMD"; } }
+    string CoreVersion { get { return "4.7.3"; } }
+    string ProjectFolder { get { return "LARP-AMD"; } }
     internal string CoreHash {
         get {
-            if(this==Yotikz)return "9B541EF24683FEBCADFA85F801B6DE8C02E24B774929ECDB6FA320DEC33B59A1";
-            if(this==Kovak)return "D28C16141C95A0F4353B8BFCE66D3ECCA862F68DB10B74FC3307EACC3E07A2B9";
             return "A2CB53AC29D8CCD6167BE4F5F1BC39F47744B49AA44A2E1FE1F23E19DD8F9ABE";
         }
     }
 
     ProcessStartInfo PrepareExtra(string root,string game,LarpLaunchOptions selection) {
-        if(!SupportsMods && selection.Mods!=LarpMods.Off)throw new ArgumentException("Yotikz 当前仅支持无修改器启动。");
         string folder=RuntimeFolder(root,selection.Mods);
-        string bin=this==Kovak?folder:Path.Combine(folder,"bin");
-        string exe=Path.Combine(bin,this==Kovak?"kovak.exe":this==Yotikz?"yotikz.exe":"larp.exe");
+        string bin=Path.Combine(folder,"bin");
+        string exe=Path.Combine(bin,"larp.exe");
         string marker=Path.Combine(folder,".kim-ready-"+CoreVersion);
-        string package=this==Yotikz?"yotikz.zip":this==Kovak?"kovak.zip":"larp-amd-473.zip";
+        string package="larp-amd-473.zip";
         if(!File.Exists(marker)||!File.Exists(exe)||!Directory.Exists(Path.Combine(bin,"shader-replace"))||
             !File.Exists(Path.Combine(bin,"D3D12","D3D12Core.dll"))||
             !File.Exists(Path.Combine(bin,"dlss","nvngx_dlss.dll"))||
             !File.Exists(Path.Combine(bin,"fsr","amd_fidelityfx_loader_dx12.dll"))||
             (this!=LarpAmd&&!File.Exists(Path.Combine(bin,"streamline","sl.common.dll")))||
-            (this!=Yotikz&&!File.Exists(Path.Combine(bin,"xess","libxess.dll")))){
+            (!File.Exists(Path.Combine(bin,"xess","libxess.dll")))){
             Extract(package,"",folder);
             // Preserve each project's own D3D12, SDL, AMD and NVIDIA files when supplied.
-            if(this==Kovak)Extract("vodka-runtimes.zip","D3D12/",Path.Combine(bin,"D3D12"));
             if(this!=LarpAmd)foreach(string lib in new[]{"dlss","fsr","streamline"})
                 Extract("vodka-runtimes.zip",lib+"/",Path.Combine(bin,lib));
-            if(this!=Yotikz)Extract("vodka-runtimes.zip","xess/",Path.Combine(bin,"xess"));
+            Extract("vodka-runtimes.zip","xess/",Path.Combine(bin,"xess"));
             if(!Directory.Exists(Path.Combine(bin,"shader-replace"))||!File.Exists(exe))throw new InvalidDataException(Vendor+" 缺少运行文件。");
             using(var sha=SHA256.Create())
             using(var stream=File.OpenRead(exe))
                 if(BitConverter.ToString(sha.ComputeHash(stream)).Replace("-","")!=CoreHash)throw new InvalidDataException(Vendor+" 主程序校验失败。");
             File.WriteAllText(marker,CoreHash);
         }
-        if(selection.Kerosene)InstallKerosene(folder,RuntimeFolder(root),false,this==Kovak);
+        if(selection.Kerosene)InstallKerosene(folder,RuntimeFolder(root));
         if(selection.Menyoo)InstallMenyoo(folder);
         string args=LaunchArguments(game,selection.Console);
         if(this==LarpAmd)args+=" -- -skipToIIS";
@@ -86,10 +78,10 @@ internal sealed class LarpRuntime {
         env[prefix+"DLSS_PATH"]=Path.Combine(bin,"dlss");
         env[prefix+"FSR_PATH"]=Path.Combine(bin,"fsr");
         if(this!=LarpAmd)env[prefix+"STREAMLINE_DIR"]=Path.Combine(bin,"streamline");
-        if(this!=Yotikz)env[prefix+"XESS_PATH"]=Path.Combine(bin,"xess");
+        env[prefix+"XESS_PATH"]=Path.Combine(bin,"xess");
         if(this==LarpAmd)env["LARP_LANGUAGE"]="zh-CN";
         if(selection.Resolution!=null)env[prefix+"RESOLUTION"]=selection.Resolution;
-        if(selection.Upscaler!=null && !(this==Yotikz && selection.Upscaler=="xess"))env[prefix+"UPSCALER"]=selection.Upscaler;
+        if(selection.Upscaler!=null)env[prefix+"UPSCALER"]=selection.Upscaler;
         if(selection.Mods==LarpMods.Off && SupportsMods)env[prefix+"NO_MODS"]="1";
         return start;
     }
@@ -233,6 +225,7 @@ internal sealed class LarpRuntime {
             ? Path.Combine(root, "Vodka", "runtime", version)
             : Path.Combine(root, "Vodka", "runtime", "variants", version, Path.GetFileName(folder));
         string previous = priorLayout(PreviousVodkaVersion);
+        if (!Directory.Exists(previous)) previous = priorLayout("0.7.2");
         if (!Directory.Exists(previous)) previous = priorLayout("0.7.1");
         if (!Directory.Exists(previous)) previous = priorLayout("0.7.0");
         // Carry forward only preferences from the matching layout, never old binaries.
@@ -248,6 +241,10 @@ internal sealed class LarpRuntime {
             if (File.Exists(Path.Combine(previous, "mods", "Kerosene", "settings.ini")))
                 prior = previous;
             else if (!File.Exists(Path.Combine(prior, "mods", "Kerosene", "settings.ini")))
+                prior = VodkaKeroseneFolder(root, "0.7.2");
+            if (!File.Exists(Path.Combine(prior, "mods", "Kerosene", "settings.ini")))
+                prior = VodkaKeroseneFolder(root, "0.7.1");
+            if (!File.Exists(Path.Combine(prior, "mods", "Kerosene", "settings.ini")))
                 prior = VodkaKeroseneFolder(root, "0.7.0");
             if (!File.Exists(Path.Combine(prior, "mods", "Kerosene", "settings.ini")))
                 prior = VodkaKeroseneFolder(root, "0.5.5");
@@ -362,22 +359,18 @@ internal sealed class LarpRuntime {
         };
         var inherited = new List<string>();
         foreach (string key in start.EnvironmentVariables.Keys)
-            if (key.StartsWith("LARP_", StringComparison.OrdinalIgnoreCase)|| key.StartsWith("KOVAK_", StringComparison.OrdinalIgnoreCase)||key.StartsWith("YOTIKZ_",StringComparison.OrdinalIgnoreCase)) inherited.Add(key);
+            if (key.StartsWith("LARP_", StringComparison.OrdinalIgnoreCase)) inherited.Add(key);
         foreach (string key in inherited) start.EnvironmentVariables.Remove(key);
         var env=start.EnvironmentVariables;
         env[Prefix+"CACHE_DIR"]=cache;
         env[Prefix+"DATA_DIR"]=data;
         if(rate!=null)env[Prefix+"FRAME_RATE"]=rate;
-        if(this==Yotikz){
-            if((int)window!=0)env["YOTIKZ_FULLSCREEN"]=window==LarpWindow.Borderless?"1":"0";
-        }else{
-            if(window==LarpWindow.Borderless)env[Prefix+"DISPLAY_MODE"]="borderless";
-            if(window==LarpWindow.Windowed)env[Prefix+"DISPLAY_MODE"]="windowed";
-        }
+        if(window==LarpWindow.Borderless)env[Prefix+"DISPLAY_MODE"]="borderless";
+        if(window==LarpWindow.Windowed)env[Prefix+"DISPLAY_MODE"]="windowed";
         return start;
     }
 
-    static void InstallKerosene(string larp, string originalLarp, bool vodka = false, bool flat = false) {
+    static void InstallKerosene(string larp, string originalLarp, bool vodka = false) {
         string mods = Path.Combine(larp, "mods");
         string marker = Path.Combine(mods, ".kim-kerosene-" + ModVersion);
         if (!File.Exists(marker) || !File.Exists(Path.Combine(mods, "Kerosene.asi"))
@@ -388,7 +381,7 @@ internal sealed class LarpRuntime {
             Extract("kerosene-larp.zip", "licenses/", Path.Combine(larp, "Kerosene-licenses"));
             File.WriteAllText(marker, ModVersion);
         }
-        string controllerFolder = vodka || flat ? larp : Path.Combine(larp, "bin");
+        string controllerFolder = vodka ? larp : Path.Combine(larp, "bin");
         if (!File.Exists(Path.Combine(controllerFolder, "SDL3.dll")))
             Extract("kerosene-larp.zip", "sdl3/", controllerFolder, "SDL3.dll");
         string settings = Path.Combine(mods, "Kerosene", "settings.ini");
@@ -599,7 +592,7 @@ internal sealed class LarpRuntime {
     }
 
     internal static void EnsureGameClosed() {
-        foreach (string name in new[] { "larp", "vodka", "kovak", "yotikz" }) {
+        foreach (string name in new[] { "larp", "vodka" }) {
             var active = Process.GetProcessesByName(name);
             foreach (var process in active) process.Dispose();
             if (active.Length > 0) throw new InvalidOperationException("请先正常退出游戏。");

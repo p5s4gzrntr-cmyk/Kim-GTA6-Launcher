@@ -17,7 +17,7 @@ internal static class SelfCheck {
             Directory.CreateDirectory(Path.GetDirectoryName(game));
             File.WriteAllText(game, "Path fixture only. The game is not executed.");
             var resources = Assembly.GetExecutingAssembly().GetManifestResourceNames().Where(name => name.EndsWith(".zip")).OrderBy(name => name).ToArray();
-            Assert(new HashSet<string>(resources).SetEquals(new[]{"kerosene-larp.zip","kovak.zip","larp-amd-473.zip","larp-amd.zip","larp-nvidia.zip","menyoo-story.zip","neural-model.zip","vodka-runtimes.zip","vodka-win64.zip","yotikz.zip"}),"embedded packages");
+            Assert(new HashSet<string>(resources).SetEquals(new[]{"kerosene-larp.zip","larp-amd-473.zip","larp-amd.zip","larp-nvidia.zip","menyoo-story.zip","neural-model.zip","vodka-runtimes.zip","vodka-win64.zip"}),"embedded packages");
             string oldNr;
             string sample = "[picture]\r\nframe_generation = 2x\r\n[untested]\r\nother = true\r\n";
             string enabled = NeuralModel.Edit(sample, "on", out oldNr);
@@ -111,7 +111,7 @@ internal static class SelfCheck {
                 lines.Add(runtime + " passed extraction, native plugin layout, toggle, profiles and Series X/S launch options.");
             }
             lines.Add("Menyoo Story and Chaos, combined Kerosene + Menyoo, isolated layouts verified.");
-            foreach(var extra in new[]{LarpRuntime.Yotikz,LarpRuntime.Kovak,LarpRuntime.LarpAmd}){
+            foreach(var extra in new[]{LarpRuntime.LarpAmd}){
                 var start=extra.Prepare(output,game,new LarpLaunchOptions{Console=LarpConsole.SeriesS,FrameRate=40,Window=LarpWindow.Borderless,Resolution="2560x1440",Upscaler="fsr"});
                 var env=start.EnvironmentVariables;
                 string pre=extra.Prefix;
@@ -156,8 +156,12 @@ internal static class SelfCheck {
 
     static void VerifyVodka(string output, string game, HashSet<string> existingProfiles) {
         var runtime = LarpRuntime.Vodka;
-        Assert(LarpRuntime.Choices.SequenceEqual(new[] { runtime,LarpRuntime.LarpAmd,LarpRuntime.Yotikz,LarpRuntime.Kovak,LarpRuntime.Nvidia,LarpRuntime.Amd }),
-            "Four stable projects and two LarpCity preview builds");
+        string previousCache = Path.Combine(output, "Vodka", "profile", "cache");
+        Directory.CreateDirectory(previousCache);
+        string probe = Path.Combine(previousCache, "kim-upgrade-check");
+        File.WriteAllText(probe, "previous");
+        Assert(LarpRuntime.Choices.SequenceEqual(new[] { runtime,LarpRuntime.LarpAmd,LarpRuntime.Nvidia,LarpRuntime.Amd }),
+            "Two stable projects and two LarpCity preview builds");
         var start = runtime.Prepare(output, game, new LarpLaunchOptions {
             Console = LarpConsole.SeriesX, FrameRate = 40, Resolution = "2560x1440", Window = LarpWindow.Borderless });
         Assert(start.Arguments == "run \"" + game + "\" --execute --console series-x" &&
@@ -172,7 +176,7 @@ internal static class SelfCheck {
         Assert(existingProfiles.Add(data) && Directory.Exists(data) && Directory.Exists(cache), "Vodka isolated data and cache");
         Assert(start.EnvironmentVariables["LARP_NO_MODS"] == "1" && !Directory.Exists(Path.Combine(start.WorkingDirectory, "mods")),
             "Vodka stock startup");
-        Assert(System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(start.FileName)).Contains("VODKA-BUILD-ID:v0.7.3-kim-f10-zh;"),
+        Assert(System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(start.FileName)).Contains("VODKA-BUILD-ID:v0.7.4-kim-f10-zh;"),
             "Vodka runs the expected localized build");
         string shaderFolder = Path.Combine(start.WorkingDirectory, "shader-replace");
         using (var embedded = Assembly.GetExecutingAssembly().GetManifestResourceStream("vodka-win64.zip"))
@@ -183,7 +187,7 @@ internal static class SelfCheck {
                 Assert(sha.ComputeHash(bundledBinary).SequenceEqual(sha.ComputeHash(installedBinary)), "Vodka localized executable extracts intact");
             var shaders = zip.Entries.Where(entry => entry.Name.Length > 0 &&
                 entry.FullName.StartsWith("shader-replace/", StringComparison.Ordinal)).ToArray();
-            Assert(shaders.Length == 182, "Vodka 0.7.3 includes all replacement shaders and direct binding files");
+            Assert(shaders.Length == 182, "Vodka 0.7.4 includes all replacement shaders and direct binding files");
             foreach (var entry in shaders) {
                 string file = Path.Combine(shaderFolder, entry.FullName.Substring("shader-replace/".Length));
                 using (var source = entry.Open())
@@ -301,6 +305,7 @@ internal static class SelfCheck {
                     "Vodka mode and profile: " + mode + " / " + mods);
             }
         }
+        Assert(cache == previousCache && File.ReadAllText(probe) == "previous", "Vodka update keeps the existing cache");
         string formerSettings = Path.Combine(LarpRuntime.VodkaKeroseneFolder(output, LarpRuntime.PreviousVodkaVersion),
             "mods", "Kerosene", "settings.ini");
         Directory.CreateDirectory(Path.GetDirectoryName(formerSettings));
@@ -311,6 +316,15 @@ internal static class SelfCheck {
     }
 
     static void VerifySession(string output) {
+        var startup = new LarpSession(new LarpLaunchOptions(), null);
+        startup.Observe("title          00000000, storage test path (0 MB)");
+        int breakpoint = unchecked((int)0x80000003);
+        Assert(startup.Finish(breakpoint,"log").Reason.Contains("MicrosoftGame.config") &&
+            !startup.Finish(0,"log").Reason.Contains("MicrosoftGame.config"), "Manifest diagnostic");
+        startup.Observe("title          7952987A, storage test path (0 MB)");
+        Assert(!startup.Finish(breakpoint,"log").Reason.Contains("MicrosoftGame.config"), "Valid title ID");
+        startup.Observe("title          00000000, storage test path (64 MB)");
+        Assert(!startup.Finish(breakpoint,"log").Reason.Contains("MicrosoftGame.config"), "Valid quota");
         var session = new LarpSession(new LarpLaunchOptions { Mods = LarpMods.Kerosene }, null);
         session.Observe("console        Xbox Series X");
         session.Observe("settings       title options: language=zh-CN; fixed by the environment: frame_rate=60 (LARP_FRAME_RATE)");

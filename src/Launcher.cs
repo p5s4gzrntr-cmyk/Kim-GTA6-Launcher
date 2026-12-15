@@ -11,11 +11,11 @@ using System.Runtime.InteropServices;
 
 [assembly: AssemblyTitle("Kim-GTA6 启动器")]
 [assembly: AssemblyProduct("Kim-GTA6 启动器")]
-[assembly: AssemblyVersion("1.9.6.0")]
-[assembly: AssemblyFileVersion("1.9.6.0")]
+[assembly: AssemblyVersion("1.9.7.0")]
+[assembly: AssemblyFileVersion("1.9.7.0")]
 
 internal sealed class Launcher : Form {
-    const string TitleText = "Kim-GTA6 启动器 v1.9.6";
+    const string TitleText = "Kim-GTA6 启动器 v1.9.7";
     const string Prefs = @"Software\KimGTA6\LarpCity";
     static readonly int[] RateValues = { 0, -1, 30, 40, 60 };
     static readonly string[] VodkaResolutions = { null, "1280x720", "1664x936", "1920x1080", "2560x1440", "3840x2160", "3440x1440" };
@@ -153,7 +153,7 @@ internal sealed class Launcher : Form {
         Put(this,play,616,485,334,64,20,true);
         var guide=Put(this,new ActionKey("使用说明","file"),616,561,161,44,14);
         var updates=Put(this,new ActionKey("检查更新","open"),789,561,161,44,14);
-        guide.Click+=delegate{Open("https://github.com/p5s4gzrntr-cmyk/Kim-GTA6-Launcher/blob/v1.9.6/README.md");};
+        guide.Click+=delegate{Open("https://github.com/p5s4gzrntr-cmyk/Kim-GTA6-Launcher/blob/v1.9.7/README.md");};
         updates.Click+=delegate{Open("https://github.com/p5s4gzrntr-cmyk/Kim-GTA6-Launcher/releases/latest");};
         Line(this,"项目主页",29,615,78,36,13,Theme.Muted);
         currentHome=Put(this,new ActionKey("运行项目","open","link"),105,615,165,36,13);
@@ -345,12 +345,12 @@ internal sealed class Launcher : Form {
         hints.SetToolTip(status, text);
     }
 
-    int UpscalerIndex(){return upscaler.Items.Count==3 && upscaler.SelectedIndex==2?3:upscaler.SelectedIndex;}
+    int UpscalerIndex(){return upscaler.SelectedIndex;}
 
     void UpdateProjectOptions() {
         var runtime=(LarpRuntime)projects.SelectedItem;
         bool vodka=runtime.IsVodka;
-        currentHome.Text=runtime.IsPreview?"LarpCity":vodka?"Vodka":runtime==LarpRuntime.Kovak?"Project Kovak":runtime==LarpRuntime.Yotikz?"Yotikz":"LARP-AMD";
+        currentHome.Text=runtime.IsPreview?"LarpCity":vodka?"Vodka":"LARP-AMD";
         resolution.Visible = runtime.SupportsPicture;
         warmupTitle.Visible = vodka;
         larpTip.Visible = runtime.IsPreview;
@@ -358,16 +358,6 @@ internal sealed class Launcher : Form {
         mod.Width=Theme.U(vodka ? 326:534);
         rate.Top=windowMode.Top=Theme.U(runtime.SupportsPicture ? 389:342);
         upscaler.Visible = runtime.SupportsPicture;
-        if(runtime==LarpRuntime.Yotikz && upscaler.SelectedIndex==2)upscaler.SelectedIndex=0;
-        if(runtime==LarpRuntime.Yotikz && upscaler.Items.Count==4){
-            int prior=upscaler.SelectedIndex;
-            upscaler.Items.RemoveAt(2);
-            upscaler.SelectedIndex=prior==3?2:prior;
-        }else if(runtime!=LarpRuntime.Yotikz && upscaler.Items.Count==3){
-            int prior=upscaler.SelectedIndex;
-            upscaler.Items.Insert(2,"Intel XeSS");
-            upscaler.SelectedIndex=prior==2?3:prior;
-        }
         warmup.Visible = vodka;
         nrLink.Visible = vodka;
         mod.Enabled = false;
@@ -375,10 +365,9 @@ internal sealed class Launcher : Form {
         try {
             mod.SelectedIndex = -1;
             mod.Items.Clear();
-            if(!runtime.SupportsMods)mod.Items.Add("修改器关闭 · Yotikz 暂未适配");
-            else foreach(LarpMods mode in LarpModChoices)
+            foreach(LarpMods mode in LarpModChoices)
                 mod.Items.Add(LarpLaunchOptions.ModLabel(mode)+(mode!=LarpMods.Off && !vodka?"（测试）":""));
-            mod.SelectedIndex = !runtime.SupportsMods ? 0 : vodka ? vodkaModIndex : modPrefs[runtime.Id];
+            mod.SelectedIndex = vodka ? vodkaModIndex : modPrefs[runtime.Id];
         } finally { mod.ResumeLayout(false); }
         mod.Enabled = !busy && runtime.SupportsMods;
         rate.Items[1]=runtime.IsPreview?"options.ini":"项目默认";

@@ -54,6 +54,8 @@ internal sealed class LarpSession {
     int? remaining;
     bool ready;
     bool windowMeasured;
+    bool emptyManifest;
+    static readonly Regex EmptyTitle = new Regex(@"^title\s+00000000,\s*storage\s+.*\(0 MB\)\s*$", RegexOptions.IgnoreCase);
 
     internal LarpSession(LarpLaunchOptions options, string configuredRate) {
         modHint = options.Mods == LarpMods.Off ? "" : " · " + LarpLaunchOptions.ModLabel(options.Mods);
@@ -80,6 +82,8 @@ internal sealed class LarpSession {
     }
 
     internal string Observe(string line) {
+        if (line.StartsWith("title ", StringComparison.OrdinalIgnoreCase))
+            emptyManifest = EmptyTitle.IsMatch(line);
         var match = ConsoleLine.Match(line);
         if (match.Success) console = match.Groups[1].Value;
         match = ResolutionLine.Match(line);
@@ -116,6 +120,8 @@ internal sealed class LarpSession {
     internal LarpExit Finish(int code, string logPath) {
         string reason;
         if (code == 0) reason = "游戏已正常退出";
+        else if (emptyManifest && code == unchecked((int)0x80000003))
+            reason = "游戏 ID 和配额为零，请检查 MicrosoftGame.config";
         else if (code == DeviceRemoved) reason = "Direct3D 设备丢失 · 0x887A0005";
         else if (code == DeviceHung) reason = "Direct3D 设备停止响应 · 0x887A0006";
         else if (code == unchecked((int)0xC0000005)) reason = "游戏访问冲突 · 0xC0000005";

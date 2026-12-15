@@ -14,8 +14,6 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $resources = [ordered]@{
     'larp-amd-473.zip' = @('LARP-AMD-4.7.3.zip','37cf0273d5cd5eafaaea2547756636b1fe6449d5000b39c9d4401b3813176d85')
-    'kovak.zip' = @('Project-Kovak-v0.8.0-win64.zip','afd3f71b446390a0e42800575c296c38af9160c1aa26a769d9fda8ef4260cf03')
-    'yotikz.zip' = @('Yotikz-v2.7-windows-x64.zip','0aa6be33a97fd3a143490aa0bfa7bf75a1b86005e16b23b4f8ad0fe8f7246fae')
     'larp-nvidia.zip' = @('larp-v1.4-rc.1-windows-FULL.zip','17181fa18cb0397fe26d7822078a945e681cdf602f65ddc22a3d59f1656a8e53')
     'larp-amd.zip' = @('larp-v1.4-amd-rc.1-windows-amd-FULL.zip','a227724d3f138e346609ee0232d626884b0eb75c1d921f90021c87fe828c1714')
 }
@@ -33,12 +31,12 @@ if ((Get-FileHash -LiteralPath $MenyooPackage -Algorithm SHA256).Hash -ne 'fe1ea
 if ((Get-FileHash -LiteralPath $KerosenePackage -Algorithm SHA256).Hash -ne 'c37936f81447fedcf4291df5c6453ef8808c725db894169f2a0861d62d47b806') {
     throw 'Kerosene official Larp/Vodka ZIP SHA-256 mismatch'
 }
-if ((Get-FileHash -LiteralPath $VodkaPackage -Algorithm SHA256).Hash -ne '6fc2091e7f894448ae57934873c2848472aa63996b9678ff5eb25769fbb61047') {
+if ((Get-FileHash -LiteralPath $VodkaPackage -Algorithm SHA256).Hash -ne '68840b0ab0dfd82e68d96279dc5f6e663bf672932fbd152afbe37ad07d847e4b') {
     throw 'Vodka official ZIP SHA-256 mismatch'
 }
 $localizedVodka = [IO.File]::ReadAllBytes($VodkaChineseExecutable)
-if (![Text.Encoding]::ASCII.GetString($localizedVodka).Contains('VODKA-BUILD-ID:v0.7.3-kim-f10-zh;')) {
-    throw 'Vodka executable does not have the expected v0.7.3 F10 localization build ID'
+if (![Text.Encoding]::ASCII.GetString($localizedVodka).Contains('VODKA-BUILD-ID:v0.7.4-kim-f10-zh;')) {
+    throw 'Vodka executable does not have the expected v0.7.4 F10 localization build ID'
 }
 $localizedVodka = $null
 
