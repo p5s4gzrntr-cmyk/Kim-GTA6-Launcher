@@ -31,12 +31,12 @@ if ((Get-FileHash -LiteralPath $MenyooPackage -Algorithm SHA256).Hash -ne 'fe1ea
 if ((Get-FileHash -LiteralPath $KerosenePackage -Algorithm SHA256).Hash -ne 'c37936f81447fedcf4291df5c6453ef8808c725db894169f2a0861d62d47b806') {
     throw 'Kerosene official Larp/Vodka ZIP SHA-256 mismatch'
 }
-if ((Get-FileHash -LiteralPath $VodkaPackage -Algorithm SHA256).Hash -ne '68840b0ab0dfd82e68d96279dc5f6e663bf672932fbd152afbe37ad07d847e4b') {
+if ((Get-FileHash -LiteralPath $VodkaPackage -Algorithm SHA256).Hash -ne '7470b853d01d175240aa90221274b3f174489d6c28a905cfe10da053b3536607') {
     throw 'Vodka official ZIP SHA-256 mismatch'
 }
 $localizedVodka = [IO.File]::ReadAllBytes($VodkaChineseExecutable)
-if (![Text.Encoding]::ASCII.GetString($localizedVodka).Contains('VODKA-BUILD-ID:v0.7.4-kim-f10-zh;')) {
-    throw 'Vodka executable does not have the expected v0.7.4 F10 localization build ID'
+if (![Text.Encoding]::ASCII.GetString($localizedVodka).Contains('VODKA-BUILD-ID:v0.7.5-kim-f10-zh;')) {
+    throw 'Vodka executable does not have the expected v0.7.5 F10 localization build ID'
 }
 $localizedVodka = $null
 

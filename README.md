@@ -1,6 +1,6 @@
-# Kim-GTA6 启动器 v1.9.8
+﻿# Kim-GTA6 启动器 v1.9.9
 
-[下载 Windows x64 启动器并查看解压说明](https://github.com/p5s4gzrntr-cmyk/Kim-GTA6-Launcher/releases/tag/v1.9.8)
+[下载 Windows x64 启动器并查看解压说明](https://github.com/p5s4gzrntr-cmyk/Kim-GTA6-Launcher/releases/tag/v1.9.9)
 
 请自行准备完整的游戏文件。联机使用 Menyoo 4.3.0 的 Both 模式。[官方联机文档](https://github.com/joeplenty/menyoo-dx12/blob/v4.3.0/docs/MULTIPLAYER.md)
 
@@ -13,10 +13,10 @@ NVIDIA 默认选择 Vodka，AMD 默认选择 LARP-AMD。LarpCity 标有「测试
 
 ## 画面与管线
 进游戏按 F10 调整画面。Vodka 可在「画面」中设置「天气修复（降雨）」和「帧变形角度上限」。
-帧变形用于减轻转动视角时的延迟，默认关闭。要使用它，需有 RTX 显卡、开启上采样，并另备 nvngx_latewarp.dll。只用 DLSS 5 神经渲染或普通补帧的玩家无需安装这个文件。各项目支持的选项不同。Vodka 的「快速启动」按需编译，「均衡预热」优先处理用过的管线，「完整预热」处理历史清单。首次进入新区域仍可能卡顿。鼠标悬停在数据目录上可查看缓存路径。整个数据目录还包含存档，请勿整体删除。
+帧变形用于减轻转动视角时的延迟，默认关闭。要使用它，需有 RTX 显卡、开启上采样，在 Kim 的「画面设置」点击「帧变形」，选择在线安装或导入 NVIDIA 签名的 nvngx_latewarp.dll 310.7。按 F10 在「画面」中开启 Reflex 2 帧变形。只用 DLSS 5 神经渲染或普通补帧的玩家无需安装这个文件。各项目支持的选项不同。Vodka 的「快速启动」按需编译，「均衡预热」优先处理用过的管线，「完整预热」处理历史清单。首次进入新区域仍可能卡顿。鼠标悬停在数据目录上可查看缓存路径。整个数据目录还包含存档，请勿整体删除。
 
 ## 离线安装 DLSS 5
-1. 退出游戏，选择 Vodka 0.7.4。在画面设置中点击「DLSS 5」，选择「离线安装并开启」。组件来自 NVIDIA RTX Remix 1.6.1 x64，安装时核对 SHA-256 和签名者。已有配置为开启的用户升级时，缺失的模型会在下次启动 Vodka 时安装。
+1. 退出游戏，选择 Vodka 0.7.5。在画面设置中点击「DLSS 5」，选择「离线安装并开启」。组件来自 NVIDIA RTX Remix 1.6.1 x64，安装时核对 SHA-256 和签名者。已有配置为开启的用户升级时，缺失的模型会在下次启动 Vodka 时安装。
 2. 内置模型适用于 Windows、RTX 50 系列和支持该功能的驱动。启用上采样，例如 NVIDIA DLSS。这个模型与普通 DLSS 和补帧相互独立。包中不含 RTX 20、30、40 系列的 openNR 兼容组件。
 3. 进入剧情，按 F10，打开「画面」中的「DLSS 5 神经渲染」。显示 Active at 才表示已经生效。比例指神经渲染处理分辨率。若画面不自然或显存压力过高，可以单独关闭这项功能，保留原先的 DLAA 和补帧设置。
 4. Kim 中点击「关闭功能」会保留模型文件。再次使用时点「开启」。备用安装方式可选「导入文件并开启」或「官方下载并开启」。
@@ -49,7 +49,7 @@ KERO 按 F4，Menyoo 按 Insert，双菜单请分开操作。部分笔记本需�
 
 ## 项目与许可
 
-- [Vodka 0.7.4](https://github.com/skuza-oss/vodka/releases/tag/v0.7.4) 中文版对应源码和构建说明见 Vodka-v0.7.4-F10-zh-source.zip 内的 KIM-F10-ZH.md。字形来自 GNU Unifont。
+- [Vodka 0.7.5](https://github.com/skuza-oss/vodka/releases/tag/v0.7.5) 中文版对应源码和构建说明见 Vodka-v0.7.5-F10-zh-source.zip 内的 KIM-F10-ZH.md。字形来自 GNU Unifont。
 - [LARP-AMD 4.7.3](https://github.com/iceboerg00/larp-amd/releases/tag/amd-4.7.3)
 - [LarpCity 1.4-rc.1](https://github.com/larpcity/larp/releases/tag/v1.4-rc.1)
 - [KERO 0.12.1-alpha](https://github.com/ACDevkit/Kerosene/releases/tag/v0.12.1-alpha)

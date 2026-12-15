@@ -17,8 +17,8 @@ internal sealed class LarpRuntime {
     const int StyleIndex = -16;
     const int Caption = 0x00C00000;
     internal const string Version = "1.4-rc.1";
-    internal const string VodkaVersion = "0.7.4";
-    internal const string PreviousVodkaVersion = "0.7.3";
+    internal const string VodkaVersion = "0.7.5";
+    internal const string PreviousVodkaVersion = "0.7.4";
     internal const string ModVersion = "0.12.1-alpha";
     internal static readonly LarpRuntime Nvidia = new LarpRuntime("NVIDIA", "nvidia");
     internal static readonly LarpRuntime Amd = new LarpRuntime("AMD", "amd");
@@ -226,6 +226,7 @@ internal sealed class LarpRuntime {
             ? Path.Combine(root, "Vodka", "runtime", version)
             : Path.Combine(root, "Vodka", "runtime", "variants", version, Path.GetFileName(folder));
         string previous = priorLayout(PreviousVodkaVersion);
+        if (!Directory.Exists(previous)) previous = priorLayout("0.7.3");
         if (!Directory.Exists(previous)) previous = priorLayout("0.7.2");
         if (!Directory.Exists(previous)) previous = priorLayout("0.7.1");
         if (!Directory.Exists(previous)) previous = priorLayout("0.7.0");
@@ -242,6 +243,8 @@ internal sealed class LarpRuntime {
             if (File.Exists(Path.Combine(previous, "mods", "Kerosene", "settings.ini")))
                 prior = previous;
             else if (!File.Exists(Path.Combine(prior, "mods", "Kerosene", "settings.ini")))
+                prior = VodkaKeroseneFolder(root, "0.7.3");
+            if (!File.Exists(Path.Combine(prior, "mods", "Kerosene", "settings.ini")))
                 prior = VodkaKeroseneFolder(root, "0.7.2");
             if (!File.Exists(Path.Combine(prior, "mods", "Kerosene", "settings.ini")))
                 prior = VodkaKeroseneFolder(root, "0.7.1");
@@ -270,6 +273,9 @@ internal sealed class LarpRuntime {
             Extract("vodka-runtimes.zip", "xess/", xessFolder);
         start.EnvironmentVariables["LARP_XESS_PATH"] = xessFolder;
         if (selection.Mods == LarpMods.Off) start.EnvironmentVariables["LARP_NO_MODS"] = "1";
+        try { FrameWarp.Deploy(root,folder); }
+        catch (IOException ex) { Trace.TraceWarning("Optional Frame Warp: " + ex.Message); }
+        catch (UnauthorizedAccessException ex) { Trace.TraceWarning("Optional Frame Warp: " + ex.Message); }
         string model=NeuralModel.ModelPath(root,selection.Mods);
         if(!File.Exists(model) && NeuralModel.Enabled(root))NeuralModel.Install(root,NeuralModel.Bundled,true);
         return start;

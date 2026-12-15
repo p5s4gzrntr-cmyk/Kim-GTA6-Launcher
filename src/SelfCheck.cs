@@ -27,6 +27,12 @@ internal static class SelfCheck {
             bool invalid = false;
             try { NeuralModel.Verify(game); } catch (InvalidDataException) { invalid=true; }
             Assert(invalid, "Wrong model rejected");
+            invalid=false;
+            try { FrameWarp.Install(output,game); } catch (InvalidDataException) { invalid=true; }
+            Assert(invalid && !File.Exists(FrameWarp.CacheFile(output)), "Reject invalid latewarp without cache");
+            FrameWarp.Deploy(output,output);
+            Assert(!File.Exists(Path.Combine(output,"dlss",FrameWarp.Name)), "Optional latewarp stays absent");
+            lines.Add("Frame Warp wrong file rejected, optional deployment skipped.");
             lines.Add("DLSS 5 settings, existing options and invalid model checks passed.");
             string nrRoot=Path.Combine(output,"离线安装 NR");
             string ini=NeuralModel.Settings(nrRoot);
@@ -205,7 +211,7 @@ internal static class SelfCheck {
         Assert(existingProfiles.Add(data) && Directory.Exists(data) && Directory.Exists(cache), "Vodka isolated data and cache");
         Assert(start.EnvironmentVariables["LARP_NO_MODS"] == "1" && !Directory.Exists(Path.Combine(start.WorkingDirectory, "mods")),
             "Vodka stock startup");
-        Assert(System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(start.FileName)).Contains("VODKA-BUILD-ID:v0.7.4-kim-f10-zh;"),
+        Assert(System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(start.FileName)).Contains("VODKA-BUILD-ID:v0.7.5-kim-f10-zh;"),
             "Vodka runs the expected localized build");
         string shaderFolder = Path.Combine(start.WorkingDirectory, "shader-replace");
         using (var embedded = Assembly.GetExecutingAssembly().GetManifestResourceStream("vodka-win64.zip"))
@@ -216,7 +222,7 @@ internal static class SelfCheck {
                 Assert(sha.ComputeHash(bundledBinary).SequenceEqual(sha.ComputeHash(installedBinary)), "Vodka localized executable extracts intact");
             var shaders = zip.Entries.Where(entry => entry.Name.Length > 0 &&
                 entry.FullName.StartsWith("shader-replace/", StringComparison.Ordinal)).ToArray();
-            Assert(shaders.Length == 182, "Vodka 0.7.4 includes all replacement shaders and direct binding files");
+            Assert(shaders.Length == 182, "Vodka 0.7.5 includes all replacement shaders and direct binding files");
             foreach (var entry in shaders) {
                 string file = Path.Combine(shaderFolder, entry.FullName.Substring("shader-replace/".Length));
                 using (var source = entry.Open())

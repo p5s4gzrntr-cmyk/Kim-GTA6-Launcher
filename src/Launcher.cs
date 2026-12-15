@@ -11,11 +11,11 @@ using System.Runtime.InteropServices;
 
 [assembly: AssemblyTitle("Kim-GTA6 启动器")]
 [assembly: AssemblyProduct("Kim-GTA6 启动器")]
-[assembly: AssemblyVersion("1.9.8.0")]
-[assembly: AssemblyFileVersion("1.9.8.0")]
+[assembly: AssemblyVersion("1.9.9.0")]
+[assembly: AssemblyFileVersion("1.9.9.0")]
 
 internal sealed class Launcher : Form {
-    const string TitleText = "Kim-GTA6 启动器 v1.9.8";
+    const string TitleText = "Kim-GTA6 启动器 v1.9.9";
     const string Prefs = @"Software\KimGTA6\LarpCity";
     static readonly int[] RateValues = { 0, -1, 30, 40, 60 };
     static readonly string[] VodkaResolutions = { null, "1280x720", "1664x936", "1920x1080", "2560x1440", "3840x2160", "3440x1440" };
@@ -37,7 +37,7 @@ internal sealed class Launcher : Form {
     readonly Field game = new Field(), projects = new Field(), console = new Field(), rate = new Field(), resolution = new Field(),
         windowMode = new Field(), mod = new Field(), upscaler = new Field(), warmup = new Field();
     readonly ActionKey dataLink = new ActionKey("更改"),logLink = new ActionKey("日志","file","link"),importLink=new ActionKey("导入旧档"),
-        repairLink=new ActionKey("着色器堆","chip"),nrLink = new ActionKey("DLSS 5","spark","accent"),play=new ActionKey("启动游戏","play","hero");
+        warpLink=new ActionKey("帧变形"),repairLink=new ActionKey("着色器堆","chip"),nrLink = new ActionKey("DLSS 5","spark","accent"),play=new ActionKey("启动游戏","play","hero");
     readonly Label status=new Label(),picture=new Label(),save=new Label(),dataName=new Label(),stateName=new StatusTag();
     readonly ToolTip hints = new ToolTip {AutoPopDelay=16000,InitialDelay=350};
     Label warmupTitle,larpTip;
@@ -63,7 +63,7 @@ internal sealed class Launcher : Form {
     void Head(Control owner,string text,string icon,int x,int y){
         var b=Put(owner,new Panel(),x,y,24,28);
         b.Paint+=(o,e)=>Theme.Icon(e.Graphics,icon,0,Theme.U(3),Theme.U(22),Theme.Accent);
-        Line(owner,text,x+32,y,170,28,18,Theme.Text,true);
+        Line(owner,text,x+32,y,100,28,18,Theme.Text,true);
     }
     void Info(Control owner,string title,string icon,Label value,int y){
         var badge=Put(owner,new Panel(),20,y+3,38,38);
@@ -125,6 +125,9 @@ internal sealed class Launcher : Form {
         foreach(VodkaWarmup mode in Enum.GetValues(typeof(VodkaWarmup)))warmup.Items.Add(LarpLaunchOptions.WarmupLabel(mode));
         hints.SetToolTip(warmup,"快速启动按需编译。均衡预热会预先编译实际使用过的管线，完整预热处理历史清单。");
         Head(left,"画面设置","display",22,293);
+        Put(left,warpLink,156,290,90,35,13);
+        warpLink.Click += async delegate { await InstallFrameWarp(); };
+        hints.SetToolTip(warpLink,"安装或检查 NVIDIA Reflex 2 帧变形运行库，进游戏按 F10 开启。");
         Put(left,nrLink,254,290,182,35,13,true);
         Put(left,repairLink,444,290,111,35,13);
         hints.SetToolTip(nrLink,"管理实验性 DLSS 5 神经渲染模型和开关。");
@@ -153,7 +156,7 @@ internal sealed class Launcher : Form {
         Put(this,play,616,485,334,64,20,true);
         var guide=Put(this,new ActionKey("使用说明","file"),616,561,161,44,14);
         var updates=Put(this,new ActionKey("检查更新","open"),789,561,161,44,14);
-        guide.Click+=delegate{Open("https://github.com/p5s4gzrntr-cmyk/Kim-GTA6-Launcher/blob/v1.9.8/README.md");};
+        guide.Click+=delegate{Open("https://github.com/p5s4gzrntr-cmyk/Kim-GTA6-Launcher/blob/v1.9.9/README.md");};
         updates.Click+=delegate{Open("https://github.com/p5s4gzrntr-cmyk/Kim-GTA6-Launcher/releases/latest");};
         Line(this,"项目主页",29,615,78,36,13,Theme.Muted);
         currentHome=Put(this,new ActionKey("运行项目","open","link"),105,615,165,36,13);
@@ -273,6 +276,7 @@ internal sealed class Launcher : Form {
     void ShowNeuralSetting() {
         if(projects.SelectedItem!=LarpRuntime.Vodka || mod.SelectedIndex<0 || dataFolder==null)return;
         string setting;
+        warpLink.Text=FrameWarp.Valid(FrameWarp.CacheFile(dataFolder))?"帧变形 ✓":"帧变形";
         try {
             bool installed=File.Exists(NeuralModel.ModelPath(dataFolder,VodkaModChoices[mod.SelectedIndex]));
             setting=!installed?(NeuralModel.Enabled(dataFolder)?"启动时安装":"内置可安装"):NeuralModel.Enabled(dataFolder)?"设置为开":"设置为关";
@@ -360,7 +364,7 @@ internal sealed class Launcher : Form {
         rate.Top=windowMode.Top=Theme.U(runtime.SupportsPicture ? 389:342);
         upscaler.Visible = runtime.SupportsPicture;
         warmup.Visible = vodka;
-        nrLink.Visible = vodka;
+        nrLink.Visible = vodka; warpLink.Visible = vodka && hardware.Vendor == 0x10DE;
         mod.Enabled = false;
         mod.SuspendLayout();
         try {
@@ -387,7 +391,7 @@ internal sealed class Launcher : Form {
         chooseFolder.Enabled = chooseExe.Enabled = !running;
         play.Enabled = projects.Enabled = console.Enabled = dataLink.Enabled = !running;
         mod.Enabled = !running && ((LarpRuntime)projects.SelectedItem).SupportsMods;
-        nrLink.Enabled = warmup.Enabled = rate.Enabled = resolution.Enabled = upscaler.Enabled = windowMode.Enabled = game.Enabled = importLink.Enabled = repairLink.Enabled = !running;
+        warpLink.Enabled = nrLink.Enabled = warmup.Enabled = rate.Enabled = resolution.Enabled = upscaler.Enabled = windowMode.Enabled = game.Enabled = importLink.Enabled = repairLink.Enabled = !running;
     }
 
     void ShowExit(LarpExit exit) {
@@ -448,6 +452,34 @@ internal sealed class Launcher : Form {
         finally { SetBusy(false); }
         await RefreshSavePreview(false);
     }
+
+    async Task InstallFrameWarp() {
+        if (busy || projects.SelectedItem != LarpRuntime.Vodka || mod.SelectedIndex < 0) return;
+        string root = dataFolder;
+        string folder = LarpRuntime.Vodka.RuntimeFolder(root, VodkaModChoices[mod.SelectedIndex]);
+        string source = null;
+        bool ready = FrameWarp.Valid(FrameWarp.CacheFile(root));
+        if (!ready) {
+            var answer = MessageBox.Show(this,
+                "Reflex 2 帧变形需要 RTX 显卡和上采样。此组件与 DLSS 5、普通补帧分开，安装后默认不改变画面设置。\n\n是  ·  从 Vodka 运行库下载 310.7（约 0.9 MB）\n否  ·  选择本地 nvngx_latewarp.dll\n取消  ·  返回",
+                "安装帧变形运行库", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Information);
+            if (answer == DialogResult.Cancel) return;
+            if (answer == DialogResult.No) {
+                using (var dialog = new OpenFileDialog { Filter="NVIDIA 310.7|nvngx_latewarp.dll",CheckFileExists=true }) {
+                    if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                    source = dialog.FileName;
+                }
+            }
+        }
+        SetBusyWithTitle(true,"安装中");
+        try {
+            ShowStatus("正在校验帧变形运行库…");
+            await Task.Run(() => { FrameWarp.Install(root,source); FrameWarp.Deploy(root,folder); });
+            ShowStatus("帧变形 310.7 已就绪 · 进游戏按 F10 开启");
+        } catch (Exception ex) { ShowStatus("帧变形安装失败 · " + ex.Message); }
+        finally { SetBusy(false); ShowNeuralSetting(); }
+    }
+
 
     async Task RepairHeap() {
         if (busy || !repairLink.Visible) return;
