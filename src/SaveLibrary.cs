@@ -250,6 +250,7 @@ internal static class SaveLibrary {
         return Discover(home, game, destination, existingHomes)
             .Concat(existingHomes.SelectMany(folder => Directories(Path.Combine(folder, "LarpCity", "profiles"))
                 .Select(profile => Path.Combine(profile, "data"))))
+            .Concat(existingHomes.Select(folder => Path.Combine(folder,"LARP-AMD","profile","data")))
             .Concat(existingHomes.SelectMany(folder => LarpRuntime.Choices.Select(runtime=>runtime.Data(folder))))
             .Concat(new[] {Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "larp", "data")});
     }

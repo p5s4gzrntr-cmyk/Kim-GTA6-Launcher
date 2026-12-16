@@ -311,7 +311,7 @@ internal sealed class Horizon:Control {
                     Theme.Write(g,"KIM",name,new Rectangle(Theme.U(31),Theme.U(35),Theme.U(125),Theme.U(60)),Theme.Accent);
                     Theme.Write(g,"GTA6 启动器",title,new Rectangle(Theme.U(141),Theme.U(44),Theme.U(190),Theme.U(48)),Theme.Text);
                     Theme.Box(g,new RectangleF(Theme.U(319),Theme.U(55),Theme.U(65),Theme.U(24)),Theme.U(7),Theme.Hex(0x252D45),Theme.Hex(0x404968));
-                    Theme.Write(g,"v1.9.9",tag,new Rectangle(Theme.U(319),Theme.U(55),Theme.U(65),Theme.U(24)),Theme.Hex(0xD3D7FC),true);
+                    Theme.Write(g,"v2.0.0",tag,new Rectangle(Theme.U(319),Theme.U(55),Theme.U(65),Theme.U(24)),Theme.Hex(0xD3D7FC),true);
                     Theme.Icon(g,"chip",Theme.U(35),Theme.U(102),Theme.U(18),Theme.Muted);
                     Theme.Write(g,adapter,gpu,new Rectangle(Theme.U(61),Theme.U(99),Theme.U(460),Theme.U(24)),Theme.Hex(0xCAD4E6));
                 }

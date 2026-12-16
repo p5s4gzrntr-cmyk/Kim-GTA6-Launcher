@@ -16,94 +16,161 @@ internal sealed class LarpRuntime {
     static extern int GetWindowStyle(IntPtr window, int index);
     const int StyleIndex = -16;
     const int Caption = 0x00C00000;
-    internal const string Version = "1.4-rc.1";
-    internal const string VodkaVersion = "0.7.5";
-    internal const string PreviousVodkaVersion = "0.7.4";
+    internal const string VodkaVersion = "0.7.6";
+    internal const string PreviousVodkaVersion = "0.7.5";
     internal const string ModVersion = "0.12.1-alpha";
-    internal static readonly LarpRuntime Nvidia = new LarpRuntime("NVIDIA", "nvidia");
-    internal static readonly LarpRuntime Amd = new LarpRuntime("AMD", "amd");
     internal static readonly LarpRuntime Vodka = new LarpRuntime("NVIDIA / AMD（实验性）", "vodka");
-    internal static readonly LarpRuntime LarpAmd = new LarpRuntime("LARP-AMD 4.7.3","larp-amd");
-    internal static readonly LarpRuntime[] Choices = { Vodka, LarpAmd, Nvidia, Amd };
-    internal bool IsPreview { get { return this==Nvidia || this==Amd; } }
+    internal static readonly LarpRuntime Bogdy = new LarpRuntime("VIctory-Bogdy 2.4.0 · AMD","bogdy");
+    internal static readonly LarpRuntime Rdna = new LarpRuntime("Vodka-RDNA 1.4.1-pre.4 · 预发布","vodka-rdna");
+    internal static readonly LarpRuntime[] Choices = { Bogdy, Vodka, Rdna };
     internal bool SupportsMods { get { return true; } }
-    internal bool SupportsPicture { get { return !IsPreview; } }
-    internal string Prefix { get { return "LARP_"; } }
+    internal bool SupportsPicture { get { return true; } }
+    internal string Prefix { get { return this==Bogdy ? "BOGDY_" : "LARP_"; } }
     internal string ProjectUrl {
         get {
             if(IsVodka)return VodkaUrl;
-            if(this==LarpAmd)return "https://github.com/iceboerg00/larp-amd/releases/tag/amd-4.7.3";
-            return ReleaseUrl;
+            return this==Bogdy ? "https://git.gtahub.st/ByBogdy/victory-bogdy" :
+                "https://github.com/VGLALALA/vodka-rdna/releases/tag/v1.4.1-pre.4";
         }
     }
-    string CoreVersion { get { return "4.7.3"; } }
-    string ProjectFolder { get { return "LARP-AMD"; } }
-    internal string CoreHash {
-        get {
-            return "A2CB53AC29D8CCD6167BE4F5F1BC39F47744B49AA44A2E1FE1F23E19DD8F9ABE";
+    string CoreVersion { get { return this==Bogdy ? "2.4.0":"1.4.1-pre.4"; } }
+    string ProjectFolder { get { return this==Bogdy ? "VIctory-Bogdy":"Vodka-RDNA"; } }
+    internal string CoreHash { get { return this==Bogdy ?
+        "66268D7DFC09E19093F3BEFA908AAD7B6CF305D33FCAF890A3E593BB47E63348" :
+        "6FC47B512F60FAB7B9DA4076A2A12C7D55AA5C7515916F24BC03701FDBFDCAD9"; } }
+
+    bool CorrectCore(string path) {
+        if(!File.Exists(path)) return false;
+        using(var sha=SHA256.Create())
+        using(var stream=File.OpenRead(path)) return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-","")==CoreHash;
+    }
+
+    static bool CheckShaderFiles(string folder,bool bogdy) {
+        int count=0, amdCount=0;
+        using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream(bogdy?"bogdy.zip":"vodka-win64.zip"))
+        using(var zip=new ZipArchive(stream,ZipArchiveMode.Read)) {
+            foreach(var item in zip.Entries) {
+                if(item.Name.Length==0) continue;
+                if(item.FullName.StartsWith("shader-replace/",StringComparison.Ordinal)) count++;
+                else if(bogdy && item.FullName.StartsWith("shader-replace-amd/",StringComparison.Ordinal)) amdCount++;
+                else continue;
+                var file=new FileInfo(Path.Combine(folder,item.FullName));
+                if(!file.Exists || file.Length!=item.Length) return false;
+            }
+        }
+        return bogdy ? count==180 && amdCount==177 : count==182 && HasVodkaBindings(Path.Combine(folder,"shader-replace"));
+    }
+
+    void PrepareBranchFiles(string folder,string exe,bool native) {
+        bool bogdy=this==Bogdy;
+        string mark=Path.Combine(folder,".kim-ready");
+        string build=CoreHash+(bogdy?"":"-"+VodkaVersion);
+        string shaders=Path.Combine(folder,"shader-replace");
+        bool ok=File.Exists(mark) && File.ReadAllText(mark)==build && CorrectCore(exe) &&
+            CheckShaderFiles(folder,bogdy);
+        foreach(var name in new[]{"D3D12/D3D12Core.dll","fsr/amd_fidelityfx_loader_dx12.dll","fsr/amd_fidelityfx_upscaler_dx12.dll",
+            "fsr/amd_fidelityfx_framegeneration_dx12.dll","xess/libxess.dll","xess/libxess_fg.dll","xess/libxell.dll"})
+            ok &= File.Exists(Path.Combine(folder,name));
+        if(bogdy)ok &= File.Exists(Path.Combine(folder,"SDL3.dll"));
+        if(!ok) {
+            if(bogdy) {
+                Extract("bogdy.zip","",folder);
+            } else {
+                Extract("rdna.zip","",folder,"vodka.exe");
+                Extract("rdna.zip","",folder,"LICENSE");
+                Extract("rdna.zip","licenses/",Path.Combine(folder,"licenses"));
+                foreach(var name in new[]{"D3D12","fsr","xess"})
+                    Extract("vodka-runtimes.zip",name+"/",Path.Combine(folder,name));
+                Extract("vodka-win64.zip","shader-replace/",shaders);
+            }
+            if(!CorrectCore(exe) || !CheckShaderFiles(folder,bogdy))
+                throw new InvalidDataException(Vendor+" 主程序或着色器校验失败。");
+            File.WriteAllText(mark,build);
+        }
+        if(native) {
+            var mods=Path.Combine(folder,"mods");
+            if(!File.Exists(Path.Combine(mods,"ViceHook.dll")) || !File.Exists(Path.Combine(mods,"BogdyMenu.asi")))
+                Extract("bogdy.zip","mods/",mods);
+            var settings=Path.Combine(mods,"BogdyMenu","settings.ini");
+            if(!File.Exists(settings)) File.WriteAllText(settings,"language=zh-CN\r\nmenu_key=F4\r\n",new UTF8Encoding(false));
         }
     }
 
+    static void RadeonDefaults(System.Collections.Specialized.StringDictionary env, Hardware card) {
+        env["BOGDY_HOST_MAX_WAVE"]="32";
+        env["BOGDY_DSTORAGE_STAGING_MB"]="256";
+        env["BOGDY_DSTORAGE_PRIORITY"]="above";
+        env["BOGDY_THIN_BOOST"]="highest";
+        env["BOGDY_THIN_REWRITE_BOOST"]="1";
+        env["BOGDY_DSTORAGE_YIELD_MS"]="4";
+        env["BOGDY_THIN_SLOW_MS"]="30";
+        env["BOGDY_FSR_FG_PROXY"]="0";
+        env["BOGDY_OPT_VIEW_MIRROR"]="1";
+        env["BOGDY_OPT_RELEASE_HELD"]="1";
+        env["BOGDY_FEED_QUEUES"]="1";
+        env["BOGDY_CORE_THREADS"]="main";
+        env["BOGDY_COLD_SKIP"]="1";
+        env["BOGDY_FSR_FG_PACING_TUNING"]="1";
+        if(Environment.ProcessorCount<=12)env["BOGDY_SUBRENDER_WORKERS"]="6";
+        env["BOGDY_KEPT_MIPS_MB"]=card.VramGiB>=15?"2048":"1024";
+        env["BOGDY_VRAM_TARGET_PCT"]="88";
+        if(card.Ram>=15UL<<30) { env["BOGDY_KEEP_DRAWN_PIPELINES"]="1";env["BOGDY_PRELOAD_NO_DEPTH"]="all"; }
+        if(card.Ram>=31UL<<30) { env["BOGDY_KEEP_QUAD"]="all";env["BOGDY_DSTORAGE_PREFETCH_MB"]="6144"; }
+    }
+
     ProcessStartInfo PrepareExtra(string root,string game,LarpLaunchOptions selection) {
+        bool bogdy=this==Bogdy;
         string folder=RuntimeFolder(root,selection.Mods);
-        string bin=Path.Combine(folder,"bin");
-        string exe=Path.Combine(bin,"larp.exe");
-        string marker=Path.Combine(folder,".kim-ready-"+CoreVersion);
-        string package="larp-amd-473.zip";
-        if(!File.Exists(marker)||!File.Exists(exe)||!Directory.Exists(Path.Combine(bin,"shader-replace"))||
-            !File.Exists(Path.Combine(bin,"D3D12","D3D12Core.dll"))||
-            !File.Exists(Path.Combine(bin,"dlss","nvngx_dlss.dll"))||
-            !File.Exists(Path.Combine(bin,"fsr","amd_fidelityfx_loader_dx12.dll"))||
-            (this!=LarpAmd&&!File.Exists(Path.Combine(bin,"streamline","sl.common.dll")))||
-            (!File.Exists(Path.Combine(bin,"xess","libxess.dll")))){
-            Extract(package,"",folder);
-            // Preserve each project's own D3D12, SDL, AMD and NVIDIA files when supplied.
-            if(this!=LarpAmd)foreach(string lib in new[]{"dlss","fsr","streamline"})
-                Extract("vodka-runtimes.zip",lib+"/",Path.Combine(bin,lib));
-            Extract("vodka-runtimes.zip","xess/",Path.Combine(bin,"xess"));
-            if(!Directory.Exists(Path.Combine(bin,"shader-replace"))||!File.Exists(exe))throw new InvalidDataException(Vendor+" 缺少运行文件。");
-            using(var sha=SHA256.Create())
-            using(var stream=File.OpenRead(exe))
-                if(BitConverter.ToString(sha.ComputeHash(stream)).Replace("-","")!=CoreHash)throw new InvalidDataException(Vendor+" 主程序校验失败。");
-            File.WriteAllText(marker,CoreHash);
+        string exe=Path.Combine(folder,bogdy?"victory-amd.exe":"vodka.exe");
+        PrepareBranchFiles(folder,exe,selection.Mods==LarpMods.BogdyMenu);
+        if(selection.Kerosene)InstallKerosene(folder,RuntimeFolder(root,LarpMods.Kerosene),true);
+        var console=selection.Console;
+        if(console==LarpConsole.Follow) {
+            console=LarpConsole.SeriesX;
+            string ini=Path.Combine(Data(root),"7952987A","settings.ini");
+            if(bogdy && File.Exists(ini) && Regex.IsMatch(File.ReadAllText(ini),@"(?im)^\s*picture_mode\s*=\s*series-s(?:-fsr)?\b"))
+                console=LarpConsole.SeriesS;
         }
-        if(selection.Kerosene)InstallKerosene(folder,RuntimeFolder(root));
-        if(selection.Menyoo)InstallMenyoo(folder, selection.Online);
-        string args=LaunchArguments(game,selection.Console);
-        if(this==LarpAmd)args+=" -- -skipToIIS";
+        string args=LaunchArguments(game,console);
+        Hardware card=bogdy?new Hardware():null;
+        if(bogdy) {
+            if(card.Vendor==0x1002 && card.Video>0 && card.VramGiB<=8.5)
+                args+=card.VramGiB<=6.5?" --stream-budget 2000":" --stream-budget 2500";
+            args+=" -- -skipToIIS";
+        }
         string rate=selection.FrameRate>0?selection.FrameRate.ToString(CultureInfo.InvariantCulture):null;
         var start=CreateLaunch(root,exe,args,folder,rate,selection.Window);
         var env=start.EnvironmentVariables;
         string prefix=Prefix;
-        env[prefix+"DLSS_PATH"]=Path.Combine(bin,"dlss");
-        env[prefix+"FSR_PATH"]=Path.Combine(bin,"fsr");
-        if(this!=LarpAmd)env[prefix+"STREAMLINE_DIR"]=Path.Combine(bin,"streamline");
-        env[prefix+"XESS_PATH"]=Path.Combine(bin,"xess");
-        if(this==LarpAmd)env["LARP_LANGUAGE"]="zh-CN";
+        env[prefix+"FSR_PATH"]=Path.Combine(folder,"fsr");
+        env[prefix+"XESS_PATH"]=Path.Combine(folder,"xess");
+        if(bogdy) {
+            env["BOGDY_GAME_DIR"]=Path.GetDirectoryName(Path.GetFullPath(game));
+            env["BOGDY_LANGUAGE"]="zh-CN";
+            if(card.Vendor==0x1002) RadeonDefaults(env,card);
+        } else env["LARP_OVERLAY_LANG"]="zh-CN";
         if(selection.Resolution!=null)env[prefix+"RESOLUTION"]=selection.Resolution;
-        if(selection.Upscaler!=null)env[prefix+"UPSCALER"]=selection.Upscaler;
-        if(selection.Mods==LarpMods.Off && SupportsMods)env[prefix+"NO_MODS"]="1";
+        if(selection.Upscaler!=null && (selection.Upscaler=="fsr" || (!bogdy && selection.Upscaler=="xess")))
+            env[prefix+"UPSCALER"]=selection.Upscaler;
+        if(selection.Mods==LarpMods.Off)env[prefix+"NO_MODS"]="1";
+
         return start;
     }
 
-    internal const string ReleaseUrl = "https://github.com/larpcity/larp/releases/tag/v1.4-rc.1";
+
     internal const string ModUrl = "https://github.com/ACDevkit/Kerosene/releases/tag/v" + ModVersion;
     internal const string VodkaUrl = "https://github.com/skuza-oss/vodka/releases/tag/v" + VodkaVersion;
-    internal const string MenyooUrl = "https://github.com/joeplenty/menyoo-dx12/releases/tag/v4.3.0";
-    internal const string NvidiaExecutableSha = "E3A956E4AA90B1059EB6BA79C0AF3EA16AB7E2195807A9386B4594464E4DC174";
-
     internal string Vendor { get; private set; }
     internal string Id { get; private set; }
     internal bool IsVodka { get { return this == Vodka; } }
-    internal bool SupportsNvidiaHeap { get { return this == Nvidia || IsVodka; } }
+    internal bool SupportsNvidiaHeap { get { return IsVodka; } }
 
     LarpRuntime(string vendor, string id) { Vendor = vendor; Id = id; }
-    public override string ToString() { return IsPreview ? "LarpCity "+Version+" · "+Vendor+"（测试版）" : IsVodka ? "Vodka v"+VodkaVersion+" · "+Vendor : Vendor; }
+    public override string ToString() { return IsVodka ? "Vodka v"+VodkaVersion+" · "+Vendor : Vendor; }
 
     internal string RuntimeFolder(string root) {
         if (IsVodka) return Path.Combine(root, "Vodka", "runtime", VodkaVersion);
-        if(!IsPreview)return Path.Combine(root,ProjectFolder,"runtime",CoreVersion);
-        return Path.Combine(root, "LarpCity", "runtime", Version, Id, "Larp");
+        return Path.Combine(root,ProjectFolder,"runtime",CoreVersion);
     }
 
     internal string RuntimeFolder(string root, LarpMods mods) {
@@ -111,18 +178,9 @@ internal sealed class LarpRuntime {
         if (IsVodka) {
             if (mods == LarpMods.Kerosene) return VodkaKeroseneFolder(root, VodkaVersion);
             if (mods == LarpMods.Off) return canonical;
-            return Path.Combine(root, "Vodka", "runtime", "variants", VodkaVersion,
-                mods == LarpMods.MenyooOnline ? "menyoo-mp" : mods == LarpMods.Menyoo ? "menyoo" : "kerosene-menyoo");
+            throw new ArgumentOutOfRangeException("mods");
         }
-        if(!IsPreview)return mods==LarpMods.Off?canonical:Path.Combine(canonical,"variants",mods.ToString());
-        string variant;
-        switch (mods) {
-            case LarpMods.MenyooOnline: variant = "menyoo-mp"; break;
-            case LarpMods.Menyoo: variant = "menyoo"; break;
-            case LarpMods.KeroseneAndMenyoo: variant = "kerosene-menyoo"; break;
-            default: return canonical;
-        }
-        return Path.Combine(Path.GetDirectoryName(canonical), "variants", variant, "Larp");
+        return mods==LarpMods.Off?canonical:Path.Combine(canonical,"variants",mods.ToString());
     }
 
     internal static string VodkaKeroseneFolder(string root, string version) {
@@ -130,7 +188,6 @@ internal sealed class LarpRuntime {
     }
 
     string Profile(string root) {
-        if(IsPreview)return Path.Combine(root,"LarpCity","profiles",Version+"-"+Id);
         return Path.Combine(root,IsVodka?"Vodka":ProjectFolder,"profile");
     }
 
@@ -165,57 +222,9 @@ internal sealed class LarpRuntime {
         if (!GameLocation.IsGame(game)) {
             throw new ArgumentException("请选择游戏文件夹或原版 game_scarlett_master.exe。");
         }
-        if (IsVodka) return PrepareVodka(root, game, selection);
-        if(!IsPreview)return PrepareExtra(root,game,selection);
-        string originalLarp = RuntimeFolder(root);
-        string larp = RuntimeFolder(root, selection.Mods);
-        string bin = Path.Combine(larp, "bin");
-        string executable = Path.Combine(bin, "larp.exe");
-        EnsureLarpFiles(larp, executable);
-        // Seed only user-edited preferences. Never copy libraries or caches from the previous runtime.
-        string previous = Path.Combine(root, "LarpCity", "runtime", "1.3.1", Id, "Larp");
-        string migration = Path.Combine(originalLarp, ".kim-imported-preferences");
-        if (!File.Exists(migration) && Directory.Exists(previous)) {
-            Directory.CreateDirectory(originalLarp);
-            foreach (var name in new[] { "options.ini", "controls.ini" }) {
-                string old = Path.Combine(previous, name);
-                string current = Path.Combine(originalLarp, name);
-                if (File.Exists(old) && (!File.Exists(current) || IsStockOption(current)))
-                    File.Copy(old, current, true);
-            }
-            File.WriteAllText(migration, Version);
-        }
-        if (selection.Kerosene) InstallKerosene(larp,
-            File.Exists(Path.Combine(originalLarp, "mods", "Kerosene", "settings.ini")) ? originalLarp : previous);
-        if (selection.Menyoo) InstallMenyoo(larp, selection.Online);
-
-        string configuration = Path.Combine(originalLarp, "options.ini");
-        var options = ReadOptions(File.Exists(configuration) ? configuration : Path.Combine(larp, "options.ini"));
-        string rate = selection.FrameRate == -1 ? Value(options, "frame_rate", "60") :
-            selection.FrameRate == 0 ? null : selection.FrameRate.ToString(CultureInfo.InvariantCulture);
-        string budget = Value(options, "stream_budget", "default");
-        string fsr = this == Amd ? Value(options, "fsr_fg_version", "default") : "default";
-        if (rate != null && rate != "30" && rate != "40" && rate != "60")
-            throw new InvalidDataException("options.ini 的 frame_rate 应为 30、40 或 60。");
-        if (budget != "default" && !Regex.IsMatch(budget, @"\A[1-9][0-9]{0,6}\z"))
-            throw new InvalidDataException("options.ini 的 stream_budget 应为 default 或正整数。");
-        if (fsr != "default" && !Regex.IsMatch(fsr, @"\A[0-9]+(\.[0-9]+){0,2}\z"))
-            throw new InvalidDataException("options.ini 的 fsr_fg_version 应为 default 或版本号。");
-
-        string arguments = LaunchArguments(game, selection.Console);
-        if (budget != "default") arguments += " --stream-budget " + budget;
-        arguments += " -- -skipToIIS";
-        var start = CreateLaunch(root, executable, arguments, larp, rate, selection.Window);
-        start.EnvironmentVariables["LARP_LANGUAGE"] = "zh-CN";
-        start.EnvironmentVariables["LARP_DLSS_PATH"] = Path.Combine(bin, "dlss");
-        start.EnvironmentVariables["LARP_FSR_PATH"] = Path.Combine(bin, "fsr");
-        start.EnvironmentVariables["LARP_DS_TRIGGERS"] = "1";
-        start.EnvironmentVariables["LARP_PROMPTS"] = "auto";
-        string controls = Path.Combine(originalLarp, "controls.ini");
-        if (larp != originalLarp && File.Exists(controls)) start.EnvironmentVariables["LARP_CONTROLS_INI"] = controls;
-        if (fsr != "default") start.EnvironmentVariables["LARP_FSR_FG_VERSION"] = fsr;
-        if (selection.Mods == LarpMods.Off) start.EnvironmentVariables["LARP_NO_MODS"] = "1";
-        return start;
+        if(selection.Mods==LarpMods.BogdyMenu && this!=Bogdy) throw new ArgumentException("此菜单仅适用于 Bogdy。");
+        if (IsVodka) return PrepareVodka(root,game,selection);
+        return PrepareExtra(root,game,selection);
     }
 
     ProcessStartInfo PrepareVodka(string root, string game, LarpLaunchOptions selection) {
@@ -226,6 +235,7 @@ internal sealed class LarpRuntime {
             ? Path.Combine(root, "Vodka", "runtime", version)
             : Path.Combine(root, "Vodka", "runtime", "variants", version, Path.GetFileName(folder));
         string previous = priorLayout(PreviousVodkaVersion);
+        if (!Directory.Exists(previous)) previous = priorLayout("0.7.4");
         if (!Directory.Exists(previous)) previous = priorLayout("0.7.3");
         if (!Directory.Exists(previous)) previous = priorLayout("0.7.2");
         if (!Directory.Exists(previous)) previous = priorLayout("0.7.1");
@@ -233,9 +243,6 @@ internal sealed class LarpRuntime {
         // Carry forward only preferences from the matching layout, never old binaries.
         SeedVodkaPreference(previous, folder, "bindings.ini");
         SeedVodkaPreference(previous, folder, "settings.ini");
-        if (selection.Menyoo)
-            SeedVodkaPreference(previous, folder, Path.Combine("menyooStuff", "menyooConfig.ini"));
-        if (selection.Menyoo) InstallMenyoo(folder, selection.Online);
         if (selection.Kerosene) {
             string currentKero = VodkaKeroseneFolder(root, VodkaVersion);
             string prior = File.Exists(Path.Combine(currentKero, "mods", "Kerosene", "settings.ini"))
@@ -243,6 +250,8 @@ internal sealed class LarpRuntime {
             if (File.Exists(Path.Combine(previous, "mods", "Kerosene", "settings.ini")))
                 prior = previous;
             else if (!File.Exists(Path.Combine(prior, "mods", "Kerosene", "settings.ini")))
+                prior = VodkaKeroseneFolder(root, "0.7.4");
+            if (!File.Exists(Path.Combine(prior, "mods", "Kerosene", "settings.ini")))
                 prior = VodkaKeroseneFolder(root, "0.7.3");
             if (!File.Exists(Path.Combine(prior, "mods", "Kerosene", "settings.ini")))
                 prior = VodkaKeroseneFolder(root, "0.7.2");
@@ -287,26 +296,6 @@ internal sealed class LarpRuntime {
         if (File.Exists(target) || !File.Exists(source)) return;
         Directory.CreateDirectory(Path.GetDirectoryName(target));
         File.Copy(source, target, false);
-    }
-
-    bool IsStockOption(string path) {
-        using (var input = Assembly.GetExecutingAssembly().GetManifestResourceStream("larp-" + Id + ".zip"))
-        using (var zip = new ZipArchive(input, ZipArchiveMode.Read)) {
-            var entry = zip.GetEntry("Larp/" + Path.GetFileName(path));
-            if (entry == null) return false;
-            using (var stock = entry.Open())
-            using (var current = File.OpenRead(path))
-            using (var sha = SHA256.Create())
-                return Convert.ToBase64String(sha.ComputeHash(stock)) == Convert.ToBase64String(sha.ComputeHash(current));
-        }
-    }
-
-    void EnsureLarpFiles(string folder, string executable) {
-        string marker = Path.Combine(folder, ".kim-runtime-ready");
-        if (File.Exists(marker) && File.Exists(executable)) return;
-        Extract("larp-" + Id + ".zip", "Larp/", folder);
-        if (!File.Exists(executable)) throw new FileNotFoundException("完整包中找不到 larp.exe。", executable);
-        File.WriteAllText(marker, Version);
     }
 
     // Direct bindings are part of the replacement shader, even on a warm install.
@@ -366,7 +355,7 @@ internal sealed class LarpRuntime {
         };
         var inherited = new List<string>();
         foreach (string key in start.EnvironmentVariables.Keys)
-            if (key.StartsWith("LARP_", StringComparison.OrdinalIgnoreCase)) inherited.Add(key);
+            if (key.StartsWith("LARP_", StringComparison.OrdinalIgnoreCase) || key.StartsWith("BOGDY_", StringComparison.OrdinalIgnoreCase)) inherited.Add(key);
         foreach (string key in inherited) start.EnvironmentVariables.Remove(key);
         var env=start.EnvironmentVariables;
         env[Prefix+"CACHE_DIR"]=cache;
@@ -399,66 +388,20 @@ internal sealed class LarpRuntime {
         }
     }
 
-    const string OnlineHash = "F26B7E431375057DF3685FBFA74C0CA4DD6A23FB100988C230C007DA40AEC37A";
-    static bool ValidOnlineCore(string file) {
-        if (!File.Exists(file)) return false;
-        using (var sha = SHA256.Create())
-        using (var stream = File.OpenRead(file))
-            return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "") == OnlineHash;
-    }
-
-    static void InstallMenyoo(string larp, bool online) {
-        string marker = Path.Combine(larp, online ? ".kim-menyoo-mp-4.3.0" : ".kim-menyoo-4.3.0");
-        string core = Path.Combine(larp, "mods", "MenyooDX12.dll");
-        string addon = Path.Combine(larp, "menyooStuff", "plugins", "menyoo_chaos_pack.dll");
-        string config = Path.Combine(larp, "menyooStuff", "menyooConfig.ini");
-        if (!File.Exists(marker) || (online ? !ValidOnlineCore(core) : !File.Exists(core) || !File.Exists(addon)) || !File.Exists(config)
-            || !File.Exists(Path.Combine(larp, "menyooStuff", "languages", "zh-CN.json"))) {
-            bool seedHotkey = !File.Exists(config);
-            Extract(online ? "menyoo-online.zip" : "menyoo-story.zip", "", larp);
-            if (online && !ValidOnlineCore(core)) throw new InvalidDataException("Menyoo 联机组件校验失败。");
-            if (seedHotkey) {
-                string stock = File.ReadAllText(config);
-                string customized = Regex.Replace(stock, @"(?im)^([ \t]*open_key[ \t]*=[ \t]*)118\b",
-                    match => match.Groups[1].Value + "45");
-                if (stock == customized) throw new InvalidDataException("Menyoo 配置缺少预期的菜单键。");
-                customized += "\r\n[ui]\r\nlanguage = zh-CN\r\n";
-                File.WriteAllText(config, customized, new UTF8Encoding(false));
-            }
-            File.WriteAllText(marker, "4.3.0");
-        }
-    }
-
-    static string Value(Dictionary<string,string> options, string key, string fallback) {
-        string value;
-        return options.TryGetValue(key, out value) ? value : fallback;
-    }
-
-    static Dictionary<string,string> ReadOptions(string path) {
-        var options = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
-        if (!File.Exists(path)) return options;
-        foreach (string line in File.ReadLines(path)) {
-            string setting = line.Split(';', '#')[0];
-            int equals = setting.IndexOf('=');
-            if (equals > 0) options[setting.Substring(0, equals).Trim()] = setting.Substring(equals + 1).Trim().ToLowerInvariant();
-        }
-        return options;
-    }
-
     static void Extract(string resource, string prefix, string destination, string only = null) {
         string root = Path.GetFullPath(destination).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         using (var input = Assembly.GetExecutingAssembly().GetManifestResourceStream(resource)) {
             if (input == null) throw new InvalidDataException("启动器缺少组件 " + resource);
             using (var zip = new ZipArchive(input, ZipArchiveMode.Read)) {
                 foreach (var entry in zip.Entries) {
+                    if(resource=="bogdy.zip" && prefix=="" && entry.FullName.StartsWith("mods/",StringComparison.OrdinalIgnoreCase)) continue;
                     if (entry.Name.Length == 0 || !entry.FullName.StartsWith(prefix, StringComparison.Ordinal)) continue;
                     string relative = entry.FullName.Substring(prefix.Length);
                     if (only != null && !String.Equals(relative, only, StringComparison.Ordinal)) continue;
                     string target = Path.GetFullPath(Path.Combine(root, relative));
                     if (!target.StartsWith(root, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("组件包含无效的文件路径。");
-                    if (File.Exists(target) && (entry.Name == "options.ini" || entry.Name == "controls.ini" || entry.Name == "settings.ini" ||
-                        entry.Name == "menyooConfig.ini")) continue;
+                    if (File.Exists(target) && (entry.Name == "options.ini" || entry.Name == "controls.ini" || entry.Name == "settings.ini")) continue;
                     Directory.CreateDirectory(Path.GetDirectoryName(target));
                     string temp = Path.Combine(Path.GetDirectoryName(target),Path.GetRandomFileName());
                     target=SaveLibrary.Native(target);
@@ -544,33 +487,6 @@ internal sealed class LarpRuntime {
         }
     }
 
-    internal int RepairNvidiaShaderHeap(string root, LarpMods mods, int size) {
-        if (this != Nvidia || (size != 1024 && size != 2048)) throw new ArgumentException("NVIDIA 着色器堆大小无效。");
-        return WithIdleProfile(root, () => {
-            EnsureGameClosed();
-            string executable = Path.Combine(RuntimeFolder(root, mods), "bin", "larp.exe");
-            EnsureLarpFiles(RuntimeFolder(root, mods), executable);
-            using (var sha = SHA256.Create())
-            using (var binary = File.OpenRead(executable)) {
-                if (BitConverter.ToString(sha.ComputeHash(binary)).Replace("-", "") != NvidiaExecutableSha)
-                    throw new InvalidDataException("未能核验官方 NVIDIA 运行器，驱动配置没有调整。");
-            }
-            RunElevatedProfileTool(executable, "nv-profile --mb " + size.ToString(CultureInfo.InvariantCulture));
-            var read = new ProcessStartInfo(executable, "nv-profile") {
-                UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true
-            };
-            using (var probe = Process.Start(read)) {
-                string reply = probe.StandardOutput.ReadToEnd();
-                probe.WaitForExit();
-                var measured = Regex.Match(reply, @"shader heap\s+(\d+)\s+MiB", RegexOptions.IgnoreCase);
-                int actual;
-                if (probe.ExitCode != 0 || !measured.Success || !Int32.TryParse(measured.Groups[1].Value, out actual))
-                    throw new IOException("配置工具已运行，但无法读取实际着色器堆大小。");
-                return actual;
-            }
-        });
-    }
-
     internal void ApplyVodkaNvidiaProfile(string root) {
         if (!IsVodka) throw new InvalidOperationException("请先选择 Vodka。");
         WithIdleProfile(root, () => {
@@ -608,7 +524,7 @@ internal sealed class LarpRuntime {
     }
 
     internal static void EnsureGameClosed() {
-        foreach (string name in new[] { "larp", "vodka" }) {
+        foreach (string name in new[] { "larp", "vodka", "victory-amd" }) {
             var active = Process.GetProcessesByName(name);
             foreach (var process in active) process.Dispose();
             if (active.Length > 0) throw new InvalidOperationException("请先正常退出游戏。");

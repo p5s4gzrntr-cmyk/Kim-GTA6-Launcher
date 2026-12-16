@@ -17,7 +17,7 @@ internal static class SelfCheck {
             Directory.CreateDirectory(Path.GetDirectoryName(game));
             File.WriteAllText(game, "Path fixture only. The game is not executed.");
             var resources = Assembly.GetExecutingAssembly().GetManifestResourceNames().Where(name => name.EndsWith(".zip")).OrderBy(name => name).ToArray();
-            Assert(new HashSet<string>(resources).SetEquals(new[]{"kerosene-larp.zip","larp-amd-473.zip","larp-amd.zip","larp-nvidia.zip","menyoo-online.zip","menyoo-story.zip","neural-model.zip","vodka-runtimes.zip","vodka-win64.zip"}),"embedded packages");
+            Assert(new HashSet<string>(resources).SetEquals(new[]{"kerosene-larp.zip","bogdy.zip","rdna.zip","neural-model.zip","vodka-runtimes.zip","vodka-win64.zip"}),"embedded packages");
             string oldNr;
             string sample = "[picture]\r\nframe_generation = 2x\r\n[untested]\r\nother = true\r\n";
             string enabled = NeuralModel.Edit(sample, "on", out oldNr);
@@ -40,106 +40,41 @@ internal static class SelfCheck {
             File.WriteAllText(ini,sample);
             NeuralModel.Install(nrRoot,NeuralModel.Bundled,true);
             Assert(NeuralModel.Enabled(nrRoot) && File.ReadAllText(ini)==enabled, "offline enable");
-            foreach(LarpMods mode in Enum.GetValues(typeof(LarpMods)))NeuralModel.Verify(NeuralModel.ModelPath(nrRoot,mode));
+            foreach(LarpMods mode in LarpLaunchOptions.StandardMods)NeuralModel.Verify(NeuralModel.ModelPath(nrRoot,mode));
             string model=NeuralModel.ModelPath(nrRoot,LarpMods.Off);
             Assert(File.Exists(Path.Combine(Path.GetDirectoryName(model),"RTX-Remix-LICENSE.txt")) && File.Exists(Path.Combine(Path.GetDirectoryName(model),"NVIDIA-RTX-SDK-LICENSE.txt")), "bundled notices");
             NeuralModel.Install(nrRoot,null,false);
             Assert(!NeuralModel.Enabled(nrRoot) && File.Exists(model), "disable without removal");
             NeuralModel.Install(nrRoot,null,true);
             Assert(NeuralModel.Enabled(nrRoot) && File.ReadAllText(ini+".before-dlss5.bak")==sample,"reenable and backup");
-            lines.Add("Embedded DLSS 5 offline install passed: signature, hash, 5 modes, notices, toggle, backup.");
+            lines.Add("Embedded DLSS 5 offline install passed: signature, hash, 2 modes, notices, toggle, backup.");
             var data = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var runtime in new[] { LarpRuntime.Nvidia, LarpRuntime.Amd }) {
-                Assert(!resources.Contains("riptide-larp.zip"), "Retired trainer excluded");
-                var original = new LarpLaunchOptions { Console = LarpConsole.SeriesX, FrameRate = 0 };
-                string previous = Path.Combine(output, "LarpCity", "runtime", "1.3.1", runtime.Id, "Larp");
-                Directory.CreateDirectory(previous);
-                File.WriteAllText(Path.Combine(previous, "options.ini"), "frame_rate=30");
-                File.WriteAllText(Path.Combine(previous, "controls.ini"), "profile=previous");
-                var early = runtime.Prepare(output, game, new LarpLaunchOptions { Mods = LarpMods.Menyoo, FrameRate = -1 });
-                Assert(early.EnvironmentVariables["LARP_FRAME_RATE"] == "30" &&
-                    File.ReadAllText(early.EnvironmentVariables["LARP_CONTROLS_INI"]) == "profile=previous", "Upgrade with Menyoo selected first");
-                var off = runtime.Prepare(output, game, original);
-                string working = off.WorkingDirectory;
-                string mods = Path.Combine(working, "mods");
-                Assert(!File.Exists(Path.Combine(mods, "Kerosene.asi")), runtime + " optional plugin is not installed when disabled");
-                Assert(off.Arguments == "run \"" + game + "\" --execute --console series-x -- -skipToIIS", runtime + " Series X command");
-                Assert(off.EnvironmentVariables["LARP_FRAME_RATE"] == null && off.EnvironmentVariables["LARP_DISPLAY_MODE"] == null,
-                    runtime + " follows the in-game frame rate and window settings by default");
-                Assert(off.EnvironmentVariables["LARP_RESOLUTION"] == null, runtime + " follows the original resolution");
-                Assert(off.EnvironmentVariables["LARP_NO_MODS"] == "1", runtime + " native loader is disabled");
-                Assert(off.EnvironmentVariables["LARP_LANGUAGE"] == "zh-CN", "LarpCity Chinese interface");
-                Assert(off.EnvironmentVariables["LARP_LAZY_PIPELINES"] == null &&
-                    off.EnvironmentVariables["LARP_LAZY_DRAWN_REPLAY"] == null, "LarpCity keeps its own pipeline policy");
-                string profile = off.EnvironmentVariables["LARP_DATA_DIR"];
-                Assert(data.Add(profile) && Directory.Exists(profile), runtime + " distinct profile");
-                Assert(Directory.Exists(off.EnvironmentVariables["LARP_CACHE_DIR"]), runtime + " shader cache");
-                string expected = runtime == LarpRuntime.Nvidia
-                    ? LarpRuntime.NvidiaExecutableSha
-                    : "82357EACF2A2C56CA0DA674718EE200EE2D2AF29C8525CAE67DB0310588E87CB";
-                using (var sha = SHA256.Create())
-                using (var binary = File.OpenRead(off.FileName))
-                    Assert(BitConverter.ToString(sha.ComputeHash(binary)).Replace("-", "") == expected, runtime + " original executable SHA-256");
-
-                File.WriteAllText(Path.Combine(working, "options.ini"), "frame_rate=40\nstream_budget=3000\nfsr_fg_version=3.1\n");
-                var modded = new LarpLaunchOptions { Console = LarpConsole.SeriesS, FrameRate = -1, Window = LarpWindow.Borderless, Mods = LarpMods.Kerosene };
-                var on = runtime.Prepare(output, game, modded);
-                Assert(on.Arguments == "run \"" + game + "\" --execute --console series-s --stream-budget 3000 -- -skipToIIS", runtime + " Series S command");
-                Assert(on.EnvironmentVariables["LARP_FRAME_RATE"] == "40", runtime + " respects installed options");
-                Assert(on.EnvironmentVariables["LARP_DISPLAY_MODE"] == "borderless", runtime + " applies the requested borderless mode");
-                Assert(on.EnvironmentVariables["LARP_FSR_FG_VERSION"] == (runtime == LarpRuntime.Amd ? "3.1" : null),
-                    runtime + " applies supported FSR settings");
-                Assert(on.EnvironmentVariables["LARP_NO_MODS"] == null, runtime + " native mod loader is enabled");
-                Assert(File.Exists(Path.Combine(mods, "ViceHook.dll")) && File.Exists(Path.Combine(mods, "Kerosene.asi")), runtime + " native plugin files");
-                Assert(File.Exists(Path.Combine(working, "bin", "SDL3.dll")), runtime + " official SDL3 controller library");
-                using (var sha = SHA256.Create())
-                using (var trainer = File.OpenRead(Path.Combine(mods, "Kerosene.asi")))
-                    Assert(BitConverter.ToString(sha.ComputeHash(trainer)).Replace("-", "") ==
-                        "890F474DED258485E4139F3BFD365BCB40F4C0C8F64C4BE839FADC48B7EEB65A", runtime + " official 0.12.1-alpha Kerosene executable");
-                Assert(!File.Exists(Path.Combine(working, "bin", "xinput1_4.dll")), runtime + " uses the native loader only");
-                string modFolder = Path.Combine(mods, "Kerosene");
-                Assert(File.ReadAllText(Path.Combine(modFolder, "locales", "zh-CN.ini")).Contains("显示速度表"), runtime + " Chinese speedometer menu");
-                string locale=File.ReadAllText(Path.Combine(modFolder,"locales","zh-CN.ini"));
-                Assert(locale.Contains("爆炸落地") && locale.Contains("身体图层"),"KERO 0.12.1 Chinese labels");
-                string settings = Path.Combine(modFolder, "settings.ini");
-                Assert(File.ReadAllText(settings).Trim() == "language=zh-CN", runtime + " initial Chinese preference");
-                File.WriteAllText(settings, "language=en-US");
-                File.WriteAllText(Path.Combine(profile, "save-marker.test"), "existing");
-                off = runtime.Prepare(output, game, original);
-                Assert(off.EnvironmentVariables["LARP_NO_MODS"] == "1", runtime + " can disable the loader after installing the mod");
-                var follow = runtime.Prepare(output, game, new LarpLaunchOptions {
-                    Console = LarpConsole.Follow, FrameRate = 30, Window = LarpWindow.Windowed, Mods = LarpMods.Kerosene });
-                Assert(!follow.Arguments.Contains("--console") && follow.EnvironmentVariables["LARP_FRAME_RATE"] == "30"
-                    && follow.EnvironmentVariables["LARP_DISPLAY_MODE"] == "windowed", runtime + " follows console and forwards the explicit frame and window options");
-                Assert(File.ReadAllText(settings) == "language=en-US" && File.Exists(Path.Combine(profile, "save-marker.test")),
-                    runtime + " preserves settings and profile when switched off and back on");
-                VerifyModPresets(runtime, output, game, off);
-                lines.Add(runtime + " passed extraction, native plugin layout, toggle, profiles and Series X/S launch options.");
-            }
-            lines.Add("Menyoo Story and Chaos, combined Kerosene + Menyoo, isolated layouts verified.");
-            foreach(var extra in new[]{LarpRuntime.LarpAmd}){
-                var start=extra.Prepare(output,game,new LarpLaunchOptions{Console=LarpConsole.SeriesS,FrameRate=40,Window=LarpWindow.Borderless,Resolution="2560x1440",Upscaler="fsr"});
+            foreach(var extra in new[]{LarpRuntime.Bogdy,LarpRuntime.Rdna}){
+                var options=new LarpLaunchOptions{Console=LarpConsole.SeriesS,FrameRate=40,Window=LarpWindow.Borderless,Resolution="2560x1440",Upscaler="fsr"};
+                var start=extra.Prepare(output,game,options);
                 var env=start.EnvironmentVariables;
                 string pre=extra.Prefix;
                 Assert(data.Add(env[pre+"DATA_DIR"]) && env[pre+"DATA_DIR"]==extra.Data(output) && env[pre+"CACHE_DIR"]==extra.Cache(output),"Independent profiles");
                 Assert(start.Arguments.Contains("--execute --console series-s") && env[pre+"FRAME_RATE"]=="40" && env[pre+"RESOLUTION"]=="2560x1440" && env[pre+"UPSCALER"]=="fsr","Settings");
-                Assert(File.Exists(Path.Combine(env[pre+"DLSS_PATH"],"nvngx_dlss.dll"))&&File.Exists(Path.Combine(env[pre+"FSR_PATH"],"amd_fidelityfx_loader_dx12.dll")),"Offline libraries");
-                Assert(!Directory.Exists(Path.Combine(start.WorkingDirectory,"mods"))||!File.Exists(Path.Combine(start.WorkingDirectory,"mods","Kerosene.asi")),"Clean default");
-                if(extra.SupportsMods){
-                    var both=extra.Prepare(output,game,new LarpLaunchOptions{Mods=LarpMods.KeroseneAndMenyoo,Console=LarpConsole.SeriesX});
-                    Assert(both.EnvironmentVariables[pre+"DATA_DIR"]==env[pre+"DATA_DIR"] && both.WorkingDirectory!=start.WorkingDirectory,"isolated variant");
-                    CheckMenyoo(both.WorkingDirectory);
-                    Assert(File.Exists(Path.Combine(both.WorkingDirectory,"mods","Kerosene.asi")),"KERO");
+                Assert(env[extra==LarpRuntime.Bogdy?"BOGDY_LANGUAGE":"LARP_OVERLAY_LANG"]=="zh-CN","Chinese overlay");
+                Assert(File.Exists(Path.Combine(env[pre+"FSR_PATH"],"amd_fidelityfx_loader_dx12.dll")),"Offline libraries");
+                Assert(!Directory.Exists(Path.Combine(start.WorkingDirectory,"mods")) && env[pre+"NO_MODS"]=="1","Clean default");
+                if(extra==LarpRuntime.Bogdy) {
+                    var native=extra.Prepare(output,game,new LarpLaunchOptions{Mods=LarpMods.BogdyMenu});
+                    Assert(File.Exists(Path.Combine(native.WorkingDirectory,"mods","BogdyMenu.asi")) && !File.Exists(Path.Combine(native.WorkingDirectory,"mods","Kerosene.asi")),"native isolated");
                 }
-                lines.Add(extra+" passed CLI setup, runtime extraction, options and isolated folders.");
+                foreach(var pick in new[]{LarpMods.Kerosene}){
+                    var test = new LarpLaunchOptions{Mods=pick,Console=LarpConsole.SeriesX};
+                    var both=extra.Prepare(output,game,test);
+                    Assert(both.EnvironmentVariables[pre+"DATA_DIR"]==env[pre+"DATA_DIR"] && both.WorkingDirectory!=start.WorkingDirectory,"isolated variant");
+                    Assert(File.Exists(Path.Combine(both.WorkingDirectory,"mods","Kerosene.asi"))==test.Kerosene,"KERO");
+                    Assert(!File.Exists(Path.Combine(both.WorkingDirectory,"mods","BogdyMenu.asi")),"no bundled mod collision");
+                }
+                lines.Add(extra+" passed CLI setup, offline extraction, locale, picture settings and isolated folders.");
             }
             VerifyVodka(output, game, data);
-            lines.Add("Vodka fast default, balanced and full warmup across all five trainer selections verified.");
-            lines.Add("Vodka v" + LarpRuntime.VodkaVersion + " passed Chinese F10 build, 182 shader files, binding recovery, 1440p, DLSS/XeSS/FSR options, and isolated Kerosene, Menyoo and combined deployment.");
-            foreach (var runtime in LarpRuntime.Choices) {
-                VerifyOnline(runtime,output,game);
-                lines.Add(runtime+" Menyoo Both, Chinese co-op, hotkey, isolation, config retention and recovery passed.");
-            }
+            lines.Add("Vodka fast default, balanced and full warmup across both trainer selections verified.");
+            lines.Add("Vodka v" + LarpRuntime.VodkaVersion + " passed Chinese F10 build, 182 shader files, binding recovery, 1440p, DLSS/XeSS/FSR options, and isolated Kerosene deployment.");
             VerifySession(output);
             lines.Add("Actual picture, pipeline progress, and device-removal diagnostics verified.");
             VerifySaveRecovery(output);
@@ -153,50 +88,14 @@ internal static class SelfCheck {
         }
     }
 
-    static void VerifyOnline(LarpRuntime runtime, string root, string game) {
-        var options=new LarpLaunchOptions { Mods=LarpMods.MenyooOnline, FrameRate=60 };
-        var run=runtime.Prepare(root,game,options);
-        string folder=run.WorkingDirectory;
-        foreach(LarpMods other in Enum.GetValues(typeof(LarpMods)))
-            if(other!=options.Mods)Assert(!String.Equals(folder,runtime.RuntimeFolder(root,other),StringComparison.OrdinalIgnoreCase),"online isolation");
-        Assert(run.EnvironmentVariables["LARP_NO_MODS"]==null && run.EnvironmentVariables["LARP_DATA_DIR"]==runtime.Data(root)
-            && run.EnvironmentVariables["LARP_CACHE_DIR"]==runtime.Cache(root),"online shares game data only");
-        Assert(!options.Kerosene && options.Menyoo && options.Online,"online selection");
-        string stuff=Path.Combine(folder,"menyooStuff"), dll=Path.Combine(folder,"mods","MenyooDX12.dll");
-        string config=Path.Combine(stuff,"menyooConfig.ini");
-        string zh=File.ReadAllText(Path.Combine(stuff,"languages","zh-CN.json"));
-        Assert(zh.Contains("创建剧情合作") && zh.Contains("创建自由漫游") && zh.Contains("输入代码加入"),"online translation");
-        Assert(File.ReadAllText(config).Contains("language = zh-CN") && File.ReadAllText(config).Contains("open_key = 45"),"online defaults");
-        Assert(File.Exists(dll) && !File.Exists(Path.Combine(folder,"mods","Kerosene.asi")) &&
-            !File.Exists(Path.Combine(stuff,"plugins","menyoo_chaos_pack.dll")),"online single loader");
-        File.AppendAllText(config,"\r\n; keep-online");
-        File.WriteAllText(dll,"test fixture");
-        runtime.Prepare(root,game,options);
-        using (var sha=SHA256.Create())
-        using (var stream=File.OpenRead(dll))
-            Assert(BitConverter.ToString(sha.ComputeHash(stream)).Replace("-","")=="F26B7E431375057DF3685FBFA74C0CA4DD6A23FB100988C230C007DA40AEC37A","Both hash");
-        Assert(File.ReadAllText(config).EndsWith("; keep-online"),"online config retained");
-    }
-
-    static void CheckMenyoo(string folder) {
-        string stuff = Path.Combine(folder, "menyooStuff");
-        Assert(File.ReadAllText(Path.Combine(stuff, "menyooConfig.ini")).Contains("[ui]\r\nlanguage = zh-CN") &&
-            File.ReadAllText(Path.Combine(stuff, "menyooConfig.ini")).Contains("open_key = 45") &&
-            File.ReadAllText(Path.Combine(stuff, "languages", "zh-CN.json")).Contains("简体中文"), "Menyoo Insert and zh-CN");
-        using (var sha = SHA256.Create())
-        using (var dll = File.OpenRead(Path.Combine(folder, "mods", "MenyooDX12.dll")))
-            Assert(BitConverter.ToString(sha.ComputeHash(dll)).Replace("-", "") ==
-                "2A08331ACC1A1DA055B4D341D97436B323B4482EA46641C839F0ADA070FF8B28", "Menyoo 4.3.0 trainer binary");
-    }
-
     static void VerifyVodka(string output, string game, HashSet<string> existingProfiles) {
         var runtime = LarpRuntime.Vodka;
         string previousCache = Path.Combine(output, "Vodka", "profile", "cache");
         Directory.CreateDirectory(previousCache);
         string probe = Path.Combine(previousCache, "kim-upgrade-check");
         File.WriteAllText(probe, "previous");
-        Assert(LarpRuntime.Choices.SequenceEqual(new[] { runtime,LarpRuntime.LarpAmd,LarpRuntime.Nvidia,LarpRuntime.Amd }),
-            "Two stable projects and two LarpCity preview builds");
+        Assert(LarpRuntime.Choices.SequenceEqual(new[] { LarpRuntime.Bogdy,runtime,LarpRuntime.Rdna }),
+            "Three selected projects");
         var start = runtime.Prepare(output, game, new LarpLaunchOptions {
             Console = LarpConsole.SeriesX, FrameRate = 40, Resolution = "2560x1440", Window = LarpWindow.Borderless });
         Assert(start.Arguments == "run \"" + game + "\" --execute --console series-x" &&
@@ -211,7 +110,7 @@ internal static class SelfCheck {
         Assert(existingProfiles.Add(data) && Directory.Exists(data) && Directory.Exists(cache), "Vodka isolated data and cache");
         Assert(start.EnvironmentVariables["LARP_NO_MODS"] == "1" && !Directory.Exists(Path.Combine(start.WorkingDirectory, "mods")),
             "Vodka stock startup");
-        Assert(System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(start.FileName)).Contains("VODKA-BUILD-ID:v0.7.5-kim-f10-zh;"),
+        Assert(System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(start.FileName)).Contains("VODKA-BUILD-ID:v0.7.6-kim-f10-zh;"),
             "Vodka runs the expected localized build");
         string shaderFolder = Path.Combine(start.WorkingDirectory, "shader-replace");
         using (var embedded = Assembly.GetExecutingAssembly().GetManifestResourceStream("vodka-win64.zip"))
@@ -222,7 +121,7 @@ internal static class SelfCheck {
                 Assert(sha.ComputeHash(bundledBinary).SequenceEqual(sha.ComputeHash(installedBinary)), "Vodka localized executable extracts intact");
             var shaders = zip.Entries.Where(entry => entry.Name.Length > 0 &&
                 entry.FullName.StartsWith("shader-replace/", StringComparison.Ordinal)).ToArray();
-            Assert(shaders.Length == 182, "Vodka 0.7.5 includes all replacement shaders and direct binding files");
+            Assert(shaders.Length == 182, "Vodka 0.7.6 includes all replacement shaders and direct binding files");
             foreach (var entry in shaders) {
                 string file = Path.Combine(shaderFolder, entry.FullName.Substring("shader-replace/".Length));
                 using (var source = entry.Open())
@@ -287,40 +186,8 @@ internal static class SelfCheck {
             modified.EnvironmentVariables["LARP_DATA_DIR"] == data && modified.EnvironmentVariables["LARP_CACHE_DIR"] == cache &&
             modified.EnvironmentVariables["LARP_RESOLUTION"] == "2560x1440" &&
             modified.EnvironmentVariables["LARP_UPSCALER"] == "dlss", "Vodka Kerosene keeps the selected picture and shares progress and cache");
-        foreach (var preset in new[] { LarpMods.Menyoo, LarpMods.KeroseneAndMenyoo }) {
-            string oldFolder = Path.Combine(output, "Vodka", "runtime", "variants", LarpRuntime.PreviousVodkaVersion,
-                preset == LarpMods.Menyoo ? "menyoo" : "kerosene-menyoo");
-            Directory.CreateDirectory(Path.Combine(oldFolder, "menyooStuff"));
-            File.WriteAllText(Path.Combine(oldFolder, "menyooStuff", "menyooConfig.ini"),
-                "[settings]\r\nopen_key = 45\r\n[ui]\r\nlanguage = zh-CN\r\n; previous " + preset);
-            File.WriteAllText(Path.Combine(oldFolder, "bindings.ini"), "example=previous");
-            File.WriteAllText(Path.Combine(oldFolder, "settings.ini"), "frame_rate=40");
-            File.WriteAllText(Path.Combine(oldFolder, "old.dll"), "unrelated");
-            if (preset == LarpMods.KeroseneAndMenyoo) {
-                Directory.CreateDirectory(Path.Combine(oldFolder, "mods", "Kerosene"));
-                File.WriteAllText(Path.Combine(oldFolder, "mods", "Kerosene", "settings.ini"), "language=zh-CN\r\n; combined");
-            }
-            var test = runtime.Prepare(output, game, new LarpLaunchOptions { Mods = preset, Upscaler = "fsr", Resolution = "3440x1440" });
-            CheckMenyoo(test.WorkingDirectory);
-            bool both = preset == LarpMods.KeroseneAndMenyoo;
-            string migrated = test.WorkingDirectory;
-            Assert(File.ReadAllText(Path.Combine(migrated, "menyooStuff", "menyooConfig.ini")).EndsWith("; previous " + preset) &&
-                File.ReadAllText(Path.Combine(migrated, "bindings.ini")) == "example=previous" &&
-                File.ReadAllText(Path.Combine(migrated, "settings.ini")) == "frame_rate=40" &&
-                !File.Exists(Path.Combine(migrated, "old.dll")) &&
-                (!both || File.ReadAllText(Path.Combine(migrated, "mods", "Kerosene", "settings.ini")).EndsWith("; combined")),
-                "Matching Vodka variant preferences migrate independently");
-            File.WriteAllText(Path.Combine(migrated, "settings.ini"), "frame_rate=60");
-            runtime.Prepare(output, game, new LarpLaunchOptions { Mods = preset });
-            Assert(File.ReadAllText(Path.Combine(migrated, "settings.ini")) == "frame_rate=60", "New settings win on relaunch");
-            Assert(test.WorkingDirectory != modified.WorkingDirectory && test.WorkingDirectory != start.WorkingDirectory &&
-                File.Exists(Path.Combine(test.WorkingDirectory, "mods", "Kerosene.asi")) == both &&
-                File.Exists(Path.Combine(test.WorkingDirectory, "xinput1_4.dll")) == both &&
-                test.EnvironmentVariables["LARP_NO_MODS"] == null && test.EnvironmentVariables["LARP_DATA_DIR"] == data &&
-                test.EnvironmentVariables["LARP_CACHE_DIR"] == cache && test.EnvironmentVariables["LARP_UPSCALER"] == "fsr" &&
-                test.EnvironmentVariables["LARP_RESOLUTION"] == "3440x1440" &&
-                File.Exists(Path.Combine(test.EnvironmentVariables["LARP_FSR_PATH"], "amd_fidelityfx_upscaler_dx12.dll")), "Vodka FSR and mod isolation");
-        }
+        var fsrStart=runtime.Prepare(output,game,new LarpLaunchOptions { Upscaler="fsr" });
+        Assert(fsrStart.EnvironmentVariables["LARP_UPSCALER"]=="fsr","Vodka FSR selection");
         File.WriteAllText(preferences, "language=en-US");
         var disabled = runtime.Prepare(output, game, new LarpLaunchOptions());
         Assert(disabled.WorkingDirectory == follow.WorkingDirectory &&
@@ -331,12 +198,12 @@ internal static class SelfCheck {
         Assert(start.EnvironmentVariables["LARP_LAZY_PIPELINES"] == "1" &&
             start.EnvironmentVariables["LARP_LAZY_DRAWN_REPLAY"] == "0", "Vodka defaults to fast startup");
         foreach (VodkaWarmup mode in Enum.GetValues(typeof(VodkaWarmup))) {
-            foreach (LarpMods mods in Enum.GetValues(typeof(LarpMods))) {
+            foreach (LarpMods mods in LarpLaunchOptions.StandardMods) {
                 var run = runtime.Prepare(output, game, new LarpLaunchOptions { Mods = mods, Warmup = mode });
-                Assert(run.EnvironmentVariables["LARP_LAZY_PIPELINES"] == (mode == VodkaWarmup.Full ? "0" : "1") &&
-                    run.EnvironmentVariables["LARP_LAZY_DRAWN_REPLAY"] == (mode == VodkaWarmup.Balanced ? "1" : "0") &&
-                    run.EnvironmentVariables["LARP_NO_MODS"] == (mods == LarpMods.Off ? "1" : null) &&
-                    run.EnvironmentVariables["LARP_CACHE_DIR"] == cache && run.EnvironmentVariables["LARP_DATA_DIR"] == data,
+                Assert(run.EnvironmentVariables[runtime.Prefix+"LAZY_PIPELINES"] == (mode == VodkaWarmup.Full ? "0" : "1") &&
+                    run.EnvironmentVariables[runtime.Prefix+"LAZY_DRAWN_REPLAY"] == (mode == VodkaWarmup.Balanced ? "1" : "0") &&
+                    run.EnvironmentVariables[runtime.Prefix+"NO_MODS"] == (mods == LarpMods.Off ? "1" : null) &&
+                    run.EnvironmentVariables[runtime.Prefix+"CACHE_DIR"] == cache && run.EnvironmentVariables[runtime.Prefix+"DATA_DIR"] == data,
                     "Vodka mode and profile: " + mode + " / " + mods);
             }
         }
@@ -378,45 +245,9 @@ internal static class SelfCheck {
         session.Observe(heap);
         var exit = session.Finish(-2005270523, "play.log");
         Assert(exit.DeviceFailure && exit.HeapMiB == 512 && exit.Reason.Contains("0x887A0005"), "D3D12 device-loss diagnosis");
-        string folder = LarpRuntime.Nvidia.Logs(output);
+        string folder = LarpRuntime.Vodka.Logs(output);
         File.WriteAllLines(Path.Combine(folder, "play-20261211-000000-000.log"), new[] { heap, "Exit -2005270523" });
-        Assert(LarpRuntime.Nvidia.LatestRun(output).DeviceFailure, "Crash diagnosis on launcher reopen");
-    }
-
-    static void VerifyModPresets(LarpRuntime runtime, string output, string game, System.Diagnostics.ProcessStartInfo canonical) {
-        File.WriteAllText(Path.Combine(canonical.WorkingDirectory, "controls.ini"), "profile=classic");
-        foreach (var choice in new[] { LarpMods.Menyoo, LarpMods.KeroseneAndMenyoo }) {
-            var options = new LarpLaunchOptions { Mods = choice, FrameRate = -1 };
-            var setup = runtime.Prepare(output, game, options);
-            string larp = setup.WorkingDirectory;
-            string mods = Path.Combine(larp, "mods");
-            Assert(larp != canonical.WorkingDirectory, choice + " runs in its own runtime folder");
-            Assert(setup.EnvironmentVariables["LARP_DATA_DIR"] == canonical.EnvironmentVariables["LARP_DATA_DIR"]
-                && setup.EnvironmentVariables["LARP_CACHE_DIR"] == canonical.EnvironmentVariables["LARP_CACHE_DIR"],
-                choice + " reuses the save and cache");
-            Assert(setup.EnvironmentVariables["LARP_CONTROLS_INI"] == Path.Combine(canonical.WorkingDirectory, "controls.ini")
-                && setup.EnvironmentVariables["LARP_FRAME_RATE"] == "40", choice + " reuses input and options");
-            Assert(setup.EnvironmentVariables["LARP_NO_MODS"] == null && !File.Exists(Path.Combine(larp, "bin", "dxgi.dll"))
-                && !File.Exists(Path.Combine(larp, "bin", "xinput1_4.dll")), choice + " uses LarpCity's original mod loading");
-            Assert(File.Exists(Path.Combine(mods, "Kerosene.asi")) == (choice == LarpMods.KeroseneAndMenyoo),
-                choice + " Kerosene isolation");
-
-            string config = Path.Combine(larp, "menyooStuff", "menyooConfig.ini");
-            Assert(File.Exists(Path.Combine(mods, "MenyooDX12.dll"))
-                && File.Exists(Path.Combine(larp, "menyooStuff", "plugins", "menyoo_chaos_pack.dll"))
-                && File.ReadAllText(config).Contains("open_key = 45")
-                && !File.Exists(Path.Combine(mods, "Riptide.asi")), choice + " Story-only payload and Insert hotkey");
-            CheckMenyoo(larp);
-            File.AppendAllText(config, "\n; keep the user's configuration");
-            runtime.Prepare(output, game, options);
-            Assert(File.ReadAllText(config).Contains("; keep the user's configuration"), choice + " keeps custom Menyoo settings");
-            if (choice == LarpMods.KeroseneAndMenyoo) {
-                string seeded = Path.Combine(mods, "Kerosene", "settings.ini");
-                Assert(File.ReadAllText(seeded) == "language=en-US", "Combined launch starts with existing Kerosene preferences");
-            }
-        }
-        Assert(!File.Exists(Path.Combine(canonical.WorkingDirectory, "mods", "MenyooDX12.dll"))
-            && !File.Exists(Path.Combine(canonical.WorkingDirectory, "mods", "Riptide.asi")), "Existing Kerosene-only install stays isolated");
+        Assert(LarpRuntime.Vodka.LatestRun(output).DeviceFailure, "Crash diagnosis on launcher reopen");
     }
 
     const string SaveProvider = @"7952987A\saves\0009000000000001\00000000-0000-0000-0000-00007952987a";

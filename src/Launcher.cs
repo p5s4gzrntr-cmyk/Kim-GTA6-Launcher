@@ -11,16 +11,16 @@ using System.Runtime.InteropServices;
 
 [assembly: AssemblyTitle("Kim-GTA6 启动器")]
 [assembly: AssemblyProduct("Kim-GTA6 启动器")]
-[assembly: AssemblyVersion("1.9.9.0")]
-[assembly: AssemblyFileVersion("1.9.9.0")]
+[assembly: AssemblyVersion("2.0.0.0")]
+[assembly: AssemblyFileVersion("2.0.0.0")]
 
 internal sealed class Launcher : Form {
-    const string TitleText = "Kim-GTA6 启动器 v1.9.9";
+    const string TitleText = "Kim-GTA6 启动器 v2.0.0";
     const string Prefs = @"Software\KimGTA6\LarpCity";
     static readonly int[] RateValues = { 0, -1, 30, 40, 60 };
     static readonly string[] VodkaResolutions = { null, "1280x720", "1664x936", "1920x1080", "2560x1440", "3840x2160", "3440x1440" };
     static readonly string[] VodkaUpscalers = { null, "dlss", "xess", "fsr" };
-    static readonly LarpMods[] LarpModChoices = (LarpMods[])Enum.GetValues(typeof(LarpMods));
+    static readonly LarpMods[] LarpModChoices = LarpLaunchOptions.StandardMods;
     static readonly LarpMods[] VodkaModChoices = LarpModChoices;
     readonly Hardware hardware = new Hardware();
     string dataFolder;
@@ -40,7 +40,7 @@ internal sealed class Launcher : Form {
         warpLink=new ActionKey("帧变形"),repairLink=new ActionKey("着色器堆","chip"),nrLink = new ActionKey("DLSS 5","spark","accent"),play=new ActionKey("启动游戏","play","hero");
     readonly Label status=new Label(),picture=new Label(),save=new Label(),dataName=new Label(),stateName=new StatusTag();
     readonly ToolTip hints = new ToolTip {AutoPopDelay=16000,InitialDelay=350};
-    Label warmupTitle,larpTip;
+    Label warmupTitle;
     ActionKey currentHome;
     ActionKey chooseFolder,chooseExe;
     float scale;
@@ -135,7 +135,6 @@ internal sealed class Launcher : Form {
             if(busy || projects.SelectedItem!=LarpRuntime.Vodka)return;
             try{using(var dlg=new NeuralDialog(dataFolder))dlg.ShowDialog(this);ShowNeuralSetting();}catch(Exception ex){ShowStatus(ex.Message);}
         };
-        larpTip=Line(left,"分辨率和上采样沿用 LarpCity 设置。",22,391,526,35,14,Theme.Muted);
         Picker(left,resolution,"输出分辨率",21,337,260);
         resolution.Caption="分辨率";
         foreach(string size in VodkaResolutions)resolution.Items.Add(size==null?"沿用游戏":size.Replace('x','×'));
@@ -156,21 +155,20 @@ internal sealed class Launcher : Form {
         Put(this,play,616,485,334,64,20,true);
         var guide=Put(this,new ActionKey("使用说明","file"),616,561,161,44,14);
         var updates=Put(this,new ActionKey("检查更新","open"),789,561,161,44,14);
-        guide.Click+=delegate{Open("https://github.com/p5s4gzrntr-cmyk/Kim-GTA6-Launcher/blob/v1.9.9/README.md");};
+        guide.Click+=delegate{Open("https://github.com/p5s4gzrntr-cmyk/Kim-GTA6-Launcher/blob/v2.0.0/README.md");};
         updates.Click+=delegate{Open("https://github.com/p5s4gzrntr-cmyk/Kim-GTA6-Launcher/releases/latest");};
         Line(this,"项目主页",29,615,78,36,13,Theme.Muted);
         currentHome=Put(this,new ActionKey("运行项目","open","link"),105,615,165,36,13);
         currentHome.Click+=delegate{Open(((LarpRuntime)projects.SelectedItem).ProjectUrl);};
-        Source(283,"KERO",LarpRuntime.ModUrl);Source(373,"Menyoo",LarpRuntime.MenyooUrl);
+        Source(283,"KERO",LarpRuntime.ModUrl);
         var keys=Line(this,"",481,615,464,36,13,Theme.Muted);
         keys.TextAlign=ContentAlignment.MiddleRight;
         mod.SelectedIndexChanged+=delegate{
             var engine=projects.SelectedItem as LarpRuntime;
             if(engine==null)return;
             string hotkeys="F10  画面设置";
-            if(mod.SelectedIndex==1||mod.SelectedIndex==3)hotkeys+="      F4  KERO";
-            if(mod.SelectedIndex==2||mod.SelectedIndex==3)hotkeys+="      Insert  Menyoo";
-            if (mod.SelectedIndex==(int)LarpMods.MenyooOnline) hotkeys+="      Insert  在线联机 → 创建或加入";
+            if(mod.SelectedIndex==(int)LarpMods.BogdyMenu)hotkeys+="      F4  Bogdy Menu";
+            if(mod.SelectedIndex==1)hotkeys+="      F4  KERO";
             keys.Text=hotkeys.Trim();
         };
         save.TextChanged+=delegate{save.AccessibleDescription=save.Text;};
@@ -178,7 +176,7 @@ internal sealed class Launcher : Form {
         picture.TextChanged+=delegate{hints.SetToolTip(picture,picture.Text);};
         game.TextChanged+=delegate{hints.SetToolTip(game,game.Text);};
         ResumeLayout(false);
-        LoadPreferences(hardware.Vendor == 0x1002 ? LarpRuntime.LarpAmd : LarpRuntime.Vodka);
+        LoadPreferences(hardware.Vendor == 0x1002 ? LarpRuntime.Bogdy : LarpRuntime.Vodka);
         UpdateProjectOptions();
         mod.SelectedIndexChanged += delegate {
             if (!mod.Enabled || mod.SelectedIndex < 0) return;
@@ -237,10 +235,11 @@ internal sealed class Launcher : Form {
             rate.SelectedIndex = SavedIndex(settings, "FrameRateChoice", oldConsole.Length > 0 ? 1 : 0, rate.Items.Count);
             resolution.SelectedIndex = SavedIndex(settings, "VodkaResolutionChoice", 0, resolution.Items.Count);
             warmup.SelectedIndex = SavedIndex(settings, "VodkaWarmupMode", (int)VodkaWarmup.Fast, warmup.Items.Count);
-            upscaler.SelectedIndex = SavedIndex(settings, "VodkaUpscalerChoice", 0, upscaler.Items.Count);
+            foreach(var runner in LarpRuntime.Choices)
+                scales[runner.Id]=SavedIndex(settings,runner.IsVodka?"VodkaUpscalerChoice":"Upscaler-"+runner.Id,0,4);
             windowMode.SelectedIndex = SavedIndex(settings, "WindowMode", 0, windowMode.Items.Count);
             foreach(var runtime in LarpRuntime.Choices)
-                modPrefs[runtime.Id]=SavedIndex(settings,"Mod196-"+runtime.Id,0,LarpModChoices.Length);
+                modPrefs[runtime.Id]=SavedIndex(settings,"Mod196-"+runtime.Id,0,LarpModChoices.Length+(runtime==LarpRuntime.Bogdy?1:0));
             vodkaModIndex = SavedIndex(settings, "VodkaModMode", 0, VodkaModChoices.Length);
         }
         projects.SelectedItem = Array.Find(LarpRuntime.Choices, runtime => runtime.Id == choice) ?? recommended;
@@ -264,7 +263,8 @@ internal sealed class Launcher : Form {
                 settings.SetValue("ConsoleMode", console.SelectedIndex);
                 settings.SetValue("FrameRateChoice", rate.SelectedIndex);
                 settings.SetValue("VodkaResolutionChoice", resolution.SelectedIndex);
-                settings.SetValue("VodkaUpscalerChoice", UpscalerIndex());
+                scales[activeSettings.Id]=UpscalerIndex();
+                foreach(var item in scales)settings.SetValue(item.Key=="vodka"?"VodkaUpscalerChoice":"Upscaler-"+item.Key,item.Value);
                 settings.SetValue("VodkaWarmupMode", warmup.SelectedIndex);
                 settings.SetValue("WindowMode", windowMode.SelectedIndex);
                 foreach(var pair in modPrefs)settings.SetValue("Mod196-"+pair.Key,pair.Value);
@@ -350,16 +350,31 @@ internal sealed class Launcher : Form {
         hints.SetToolTip(status, text);
     }
 
-    int UpscalerIndex(){return upscaler.SelectedIndex;}
+    LarpRuntime activeSettings;
+    readonly System.Collections.Generic.Dictionary<string,int> scales = new System.Collections.Generic.Dictionary<string,int>();
+    static int[] ScaleOptions(LarpRuntime app) {
+        return app==LarpRuntime.Bogdy ? new[]{0,3} : app==LarpRuntime.Rdna ? new[]{0,2,3} : new[]{0,1,2,3};
+    }
+    int UpscalerIndex(){return upscaler.SelectedIndex<0?0:ScaleOptions(activeSettings)[upscaler.SelectedIndex];}
+    void SwitchUpscaler(LarpRuntime runtime) {
+        if(activeSettings==runtime)return;
+        if(activeSettings!=null)scales[activeSettings.Id]=UpscalerIndex();
+        activeSettings=runtime;
+        int[] codes=ScaleOptions(runtime);
+        string[] labels={"沿用 F10","NVIDIA DLSS","Intel XeSS","AMD FSR"};
+        upscaler.SelectedIndex=-1;
+        upscaler.Items.Clear();
+        foreach(int code in codes)upscaler.Items.Add(labels[code]);
+        upscaler.SelectedIndex=Math.Max(0,Array.IndexOf(codes,scales[runtime.Id]));
+    }
 
     void UpdateProjectOptions() {
         var runtime=(LarpRuntime)projects.SelectedItem;
         bool vodka=runtime.IsVodka;
-        currentHome.Text=runtime.IsPreview?"LarpCity":vodka?"Vodka":"LARP-AMD";
-        resolution.Visible = runtime.SupportsPicture;
-        warmupTitle.Visible = vodka;
-        larpTip.Visible = runtime.IsPreview;
-        larpTip.Text="测试版使用独立存档目录。分辨率和上采样请按 F10 调整。";
+        currentHome.Text=runtime==LarpRuntime.Bogdy?"VIctory-Bogdy":vodka?"Vodka":"Vodka-RDNA";
+        SwitchUpscaler(runtime);
+        warmupTitle.Visible=vodka;
+        hints.SetToolTip(projects,runtime==LarpRuntime.Bogdy?"推荐 AMD。NVIDIA 为实验支持，首次管线编译可能耗时较长。":vodka?"推荐 NVIDIA，AMD 为实验支持。":"AMD Radeon 预发布版，首次使用请备份存档。");
         mod.Width=Theme.U(vodka ? 326:534);
         rate.Top=windowMode.Top=Theme.U(runtime.SupportsPicture ? 389:342);
         upscaler.Visible = runtime.SupportsPicture;
@@ -371,13 +386,14 @@ internal sealed class Launcher : Form {
             mod.SelectedIndex = -1;
             mod.Items.Clear();
             foreach(LarpMods mode in LarpModChoices)
-                mod.Items.Add(LarpLaunchOptions.ModLabel(mode)+(mode!=LarpMods.Off && mode!=LarpMods.MenyooOnline && !vodka?"（测试）":""));
+                mod.Items.Add(LarpLaunchOptions.ModLabel(mode)+(mode!=LarpMods.Off && !vodka?"（测试）":""));
+            if(runtime==LarpRuntime.Bogdy)mod.Items.Add(LarpLaunchOptions.ModLabel(LarpMods.BogdyMenu)+"（测试）");
             mod.SelectedIndex = vodka ? vodkaModIndex : modPrefs[runtime.Id];
         } finally { mod.ResumeLayout(false); }
         mod.Enabled = !busy && runtime.SupportsMods;
-        rate.Items[1]=runtime.IsPreview?"options.ini":"项目默认";
+        rate.Items[1]="项目默认";
         if(rate.SelectedIndex==1)rate.Text=(string)rate.Items[1];
-        hints.SetToolTip(mod, "进剧情后按 F4 打开 KERO，按 Insert 打开 Menyoo。联机版选「在线联机」，用邀请码加入。");
+        hints.SetToolTip(mod, runtime==LarpRuntime.Bogdy ? "KERO 和 Bogdy Menu 二选一，进剧情后按 F4。" : "启用 KERO 后，进剧情按 F4 打开菜单。");
     }
 
     void SetBusy(bool running) { SetBusyWithTitle(running,"运行中"); }
@@ -485,24 +501,14 @@ internal sealed class Launcher : Form {
         if (busy || !repairLink.Visible) return;
         string root = dataFolder;
         var runtime = (LarpRuntime)projects.SelectedItem;
-        var chosenMod = (runtime.IsVodka ? VodkaModChoices : LarpModChoices)[mod.SelectedIndex];
-        const int target = 2048;
-        string description = runtime.IsVodka ?
-            "应用 Vodka 官方的 2 GB NVIDIA 着色器堆配置。" :
-            "用 LarpCity 的 NVIDIA 工具把 larp.exe 的着色器堆设为 2048 MiB。";
+        string description = "应用 Vodka 官方的 2 GB NVIDIA 着色器堆配置。";
         description += "\n\n请先退出游戏。Windows 会要求管理员确认，设置在下次启动时生效。";
         if (MessageBox.Show(this, description, "NVIDIA 着色器堆", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
         SetBusyWithTitle(true,"设置中");
         try {
             ShowStatus("正在调整并检查 NVIDIA 着色器堆…");
-            if (runtime.IsVodka) {
-                await Task.Run(() => runtime.ApplyVodkaNvidiaProfile(root));
-                ShowStatus("Vodka 官方工具确认配置已应用 · 下次启动生效");
-            } else {
-                int actual = await Task.Run(() => runtime.RepairNvidiaShaderHeap(root, chosenMod, target));
-                ShowStatus(actual == target ? "已读回着色器堆 2048 MiB · 下次启动生效" :
-                    "驱动读回 " + actual + " MiB · 与 2048 MiB 不同");
-            }
+            await Task.Run(() => runtime.ApplyVodkaNvidiaProfile(root));
+            ShowStatus("Vodka 官方工具确认配置已应用 · 下次启动生效");
         } catch (Win32Exception error) {
             ShowStatus(error.NativeErrorCode == 1223 ? "已取消管理员确认" : error.Message);
         } catch (Exception error) { ShowStatus(error.Message); }
@@ -525,7 +531,7 @@ internal sealed class Launcher : Form {
             Warmup = runtime.IsVodka ? (VodkaWarmup)warmup.SelectedIndex : VodkaWarmup.Full,
             Upscaler = runtime.SupportsPicture ? VodkaUpscalers[UpscalerIndex()] : null,
             Window = (LarpWindow)windowMode.SelectedIndex,
-            Mods = (runtime.IsVodka ? VodkaModChoices : LarpModChoices)[mod.SelectedIndex]
+            Mods = (LarpMods)mod.SelectedIndex
         };
         SetBusy(true);
         lastExit = null;

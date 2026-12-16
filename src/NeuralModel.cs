@@ -136,7 +136,7 @@ internal static class NeuralModel {
             try {
                 if (!String.IsNullOrEmpty(source)) ExtractModel(source, temp);
                 string verified = File.Exists(temp) ? temp : main;
-                foreach (LarpMods mode in Enum.GetValues(typeof(LarpMods))) {
+                foreach (LarpMods mode in LarpLaunchOptions.StandardMods) {
                     string existing = ModelPath(root, mode);
                     if (File.Exists(existing)) {
                         Verify(existing);
@@ -145,7 +145,7 @@ internal static class NeuralModel {
                 }
                 if (!File.Exists(verified)) throw new FileNotFoundException("请先下载或导入 NVIDIA 模型。");
                 if (!File.Exists(main) && verified == temp) File.Move(temp, main);
-                foreach (LarpMods mode in Enum.GetValues(typeof(LarpMods))) {
+                foreach (LarpMods mode in LarpLaunchOptions.StandardMods) {
                     string dst = ModelPath(root, mode);
                     if (File.Exists(dst)) continue;
                     Directory.CreateDirectory(Path.GetDirectoryName(dst));
@@ -220,7 +220,7 @@ internal sealed class NeuralDialog : Form {
     }
     void UpdateState() {
         bool found=false;
-        foreach(LarpMods mode in Enum.GetValues(typeof(LarpMods))) found |= File.Exists(NeuralModel.ModelPath(root,mode));
+        foreach(LarpMods mode in LarpLaunchOptions.StandardMods) found |= File.Exists(NeuralModel.ModelPath(root,mode));
         enable.Enabled=found;
         state.Text=(found ? "已找到模型文件" : "模型未安装") + "  ·  当前设置为" + (NeuralModel.Enabled(root) ? "开启" : "关闭") + "。各修改器模式共用开关。";
     }
