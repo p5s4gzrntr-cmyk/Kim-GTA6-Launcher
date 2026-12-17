@@ -11,11 +11,11 @@ using System.Runtime.InteropServices;
 
 [assembly: AssemblyTitle("Kim-GTA6 启动器")]
 [assembly: AssemblyProduct("Kim-GTA6 启动器")]
-[assembly: AssemblyVersion("2.0.0.0")]
-[assembly: AssemblyFileVersion("2.0.0.0")]
+[assembly: AssemblyVersion("2.0.2.0")]
+[assembly: AssemblyFileVersion("2.0.2.0")]
 
 internal sealed class Launcher : Form {
-    const string TitleText = "Kim-GTA6 启动器 v2.0.0";
+    const string TitleText = "Kim-GTA6 启动器 v2.0.2";
     const string Prefs = @"Software\KimGTA6\LarpCity";
     static readonly int[] RateValues = { 0, -1, 30, 40, 60 };
     static readonly string[] VodkaResolutions = { null, "1280x720", "1664x936", "1920x1080", "2560x1440", "3840x2160", "3440x1440" };
@@ -123,7 +123,7 @@ internal sealed class Launcher : Form {
         Picker(left,mod,"修改器",21,226,326);
         Picker(left,warmup,"管线预热",359,226,196);
         foreach(VodkaWarmup mode in Enum.GetValues(typeof(VodkaWarmup)))warmup.Items.Add(LarpLaunchOptions.WarmupLabel(mode));
-        hints.SetToolTip(warmup,"快速启动按需编译。均衡预热会预先编译实际使用过的管线，完整预热处理历史清单。");
+        hints.SetToolTip(warmup,"从 0.7.6 升级时需要重建一次着色器和管线，请保留原缓存。快速启动按需编译。均衡预热会预先编译实际使用过的管线，完整预热处理历史清单。");
         Head(left,"画面设置","display",22,293);
         Put(left,warpLink,156,290,90,35,13);
         warpLink.Click += async delegate { await InstallFrameWarp(); };
@@ -155,12 +155,13 @@ internal sealed class Launcher : Form {
         Put(this,play,616,485,334,64,20,true);
         var guide=Put(this,new ActionKey("使用说明","file"),616,561,161,44,14);
         var updates=Put(this,new ActionKey("检查更新","open"),789,561,161,44,14);
-        guide.Click+=delegate{Open("https://github.com/p5s4gzrntr-cmyk/Kim-GTA6-Launcher/blob/v2.0.0/README.md");};
+        guide.Click+=delegate{Open("https://github.com/p5s4gzrntr-cmyk/Kim-GTA6-Launcher/blob/v2.0.2/README.md");};
         updates.Click+=delegate{Open("https://github.com/p5s4gzrntr-cmyk/Kim-GTA6-Launcher/releases/latest");};
         Line(this,"项目主页",29,615,78,36,13,Theme.Muted);
         currentHome=Put(this,new ActionKey("运行项目","open","link"),105,615,165,36,13);
         currentHome.Click+=delegate{Open(((LarpRuntime)projects.SelectedItem).ProjectUrl);};
         Source(283,"KERO",LarpRuntime.ModUrl);
+        Source(373,"Menyoo","https://github.com/joeplenty/menyoo-dx12/releases/tag/v4.3.1");
         var keys=Line(this,"",481,615,464,36,13,Theme.Muted);
         keys.TextAlign=ContentAlignment.MiddleRight;
         mod.SelectedIndexChanged+=delegate{
@@ -169,6 +170,7 @@ internal sealed class Launcher : Form {
             string hotkeys="F10  画面设置";
             if(mod.SelectedIndex==(int)LarpMods.BogdyMenu)hotkeys+="      F4  Bogdy Menu";
             if(mod.SelectedIndex==1)hotkeys+="      F4  KERO";
+            if(mod.SelectedIndex==(int)LarpMods.Menyoo)hotkeys+="      Insert  Menyoo";
             keys.Text=hotkeys.Trim();
         };
         save.TextChanged+=delegate{save.AccessibleDescription=save.Text;};
@@ -239,8 +241,8 @@ internal sealed class Launcher : Form {
                 scales[runner.Id]=SavedIndex(settings,runner.IsVodka?"VodkaUpscalerChoice":"Upscaler-"+runner.Id,0,4);
             windowMode.SelectedIndex = SavedIndex(settings, "WindowMode", 0, windowMode.Items.Count);
             foreach(var runtime in LarpRuntime.Choices)
-                modPrefs[runtime.Id]=SavedIndex(settings,"Mod196-"+runtime.Id,0,LarpModChoices.Length+(runtime==LarpRuntime.Bogdy?1:0));
-            vodkaModIndex = SavedIndex(settings, "VodkaModMode", 0, VodkaModChoices.Length);
+                modPrefs[runtime.Id]=SavedIndex(settings,"Mod201-"+runtime.Id,0,LarpModChoices.Length+(runtime==LarpRuntime.Bogdy?1:0));
+            vodkaModIndex = SavedIndex(settings, "VodkaModMode201", 0, VodkaModChoices.Length);
         }
         projects.SelectedItem = Array.Find(LarpRuntime.Choices, runtime => runtime.Id == choice) ?? recommended;
     }
@@ -267,8 +269,8 @@ internal sealed class Launcher : Form {
                 foreach(var item in scales)settings.SetValue(item.Key=="vodka"?"VodkaUpscalerChoice":"Upscaler-"+item.Key,item.Value);
                 settings.SetValue("VodkaWarmupMode", warmup.SelectedIndex);
                 settings.SetValue("WindowMode", windowMode.SelectedIndex);
-                foreach(var pair in modPrefs)settings.SetValue("Mod196-"+pair.Key,pair.Value);
-                settings.SetValue("VodkaModMode", vodkaModIndex);
+                foreach(var pair in modPrefs)settings.SetValue("Mod201-"+pair.Key,pair.Value);
+                settings.SetValue("VodkaModMode201", vodkaModIndex);
             }
         } catch (UnauthorizedAccessException) { status.Text = "系统拒绝写入启动器设置。"; }
     }
@@ -386,14 +388,14 @@ internal sealed class Launcher : Form {
             mod.SelectedIndex = -1;
             mod.Items.Clear();
             foreach(LarpMods mode in LarpModChoices)
-                mod.Items.Add(LarpLaunchOptions.ModLabel(mode)+(mode!=LarpMods.Off && !vodka?"（测试）":""));
+                mod.Items.Add(LarpLaunchOptions.ModLabel(mode)+(mode==LarpMods.Menyoo || (mode==LarpMods.Kerosene && !vodka)?"（测试）":""));
             if(runtime==LarpRuntime.Bogdy)mod.Items.Add(LarpLaunchOptions.ModLabel(LarpMods.BogdyMenu)+"（测试）");
             mod.SelectedIndex = vodka ? vodkaModIndex : modPrefs[runtime.Id];
         } finally { mod.ResumeLayout(false); }
         mod.Enabled = !busy && runtime.SupportsMods;
         rate.Items[1]="项目默认";
         if(rate.SelectedIndex==1)rate.Text=(string)rate.Items[1];
-        hints.SetToolTip(mod, runtime==LarpRuntime.Bogdy ? "KERO 和 Bogdy Menu 二选一，进剧情后按 F4。" : "启用 KERO 后，进剧情按 F4 打开菜单。");
+        hints.SetToolTip(mod, "进入剧情后，Menyoo 按 Insert 打开单机和联机菜单。KERO 或 Bogdy Menu 按 F4。每次只启用一个。");
     }
 
     void SetBusy(bool running) { SetBusyWithTitle(running,"运行中"); }

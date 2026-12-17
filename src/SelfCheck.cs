@@ -17,7 +17,7 @@ internal static class SelfCheck {
             Directory.CreateDirectory(Path.GetDirectoryName(game));
             File.WriteAllText(game, "Path fixture only. The game is not executed.");
             var resources = Assembly.GetExecutingAssembly().GetManifestResourceNames().Where(name => name.EndsWith(".zip")).OrderBy(name => name).ToArray();
-            Assert(new HashSet<string>(resources).SetEquals(new[]{"kerosene-larp.zip","bogdy.zip","rdna.zip","neural-model.zip","vodka-runtimes.zip","vodka-win64.zip"}),"embedded packages");
+            Assert(new HashSet<string>(resources).SetEquals(new[]{"menyoo431.zip","kerosene-larp.zip","bogdy.zip","rdna.zip","neural-model.zip","vodka-runtimes.zip","vodka-win64.zip"}),"embedded packages");
             string oldNr;
             string sample = "[picture]\r\nframe_generation = 2x\r\n[untested]\r\nother = true\r\n";
             string enabled = NeuralModel.Edit(sample, "on", out oldNr);
@@ -47,7 +47,7 @@ internal static class SelfCheck {
             Assert(!NeuralModel.Enabled(nrRoot) && File.Exists(model), "disable without removal");
             NeuralModel.Install(nrRoot,null,true);
             Assert(NeuralModel.Enabled(nrRoot) && File.ReadAllText(ini+".before-dlss5.bak")==sample,"reenable and backup");
-            lines.Add("Embedded DLSS 5 offline install passed: signature, hash, 2 modes, notices, toggle, backup.");
+            lines.Add("Embedded DLSS 5 offline install passed: signature, hash, 3 modes, notices, toggle, backup.");
             var data = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach(var extra in new[]{LarpRuntime.Bogdy,LarpRuntime.Rdna}){
                 var options=new LarpLaunchOptions{Console=LarpConsole.SeriesS,FrameRate=40,Window=LarpWindow.Borderless,Resolution="2560x1440",Upscaler="fsr"};
@@ -65,7 +65,16 @@ internal static class SelfCheck {
                 }
                 foreach(var pick in new[]{LarpMods.Kerosene}){
                     var test = new LarpLaunchOptions{Mods=pick,Console=LarpConsole.SeriesX};
+                    var previousKero=Path.Combine(output,extra==LarpRuntime.Bogdy?"VIctory-Bogdy":"Vodka-RDNA","runtime",
+                        extra==LarpRuntime.Bogdy?"2.4.0":"1.4.1-pre.4","variants","Kerosene","mods","Kerosene");
+                    Directory.CreateDirectory(previousKero);
+                    File.WriteAllText(Path.Combine(previousKero,"favorites.json"),"[]");
+                    File.WriteAllText(Path.Combine(previousKero,"old.dll"),"fixture");
                     var both=extra.Prepare(output,game,test);
+                    var newKero=Path.Combine(both.WorkingDirectory,"mods","Kerosene");
+                    Assert(File.Exists(Path.Combine(newKero,"favorites.json")) && !File.Exists(Path.Combine(newKero,"old.dll")),"user data only");
+                    Assert(File.Exists(Path.Combine(both.WorkingDirectory,"xinput1_4.dll"))==(extra==LarpRuntime.Rdna),"runner-specific loader");
+                    Assert(File.ReadAllText(Path.Combine(newKero,"settings.ini")).Contains("language=zh-CN"),"KERO locale");
                     Assert(both.EnvironmentVariables[pre+"DATA_DIR"]==env[pre+"DATA_DIR"] && both.WorkingDirectory!=start.WorkingDirectory,"isolated variant");
                     Assert(File.Exists(Path.Combine(both.WorkingDirectory,"mods","Kerosene.asi"))==test.Kerosene,"KERO");
                     Assert(!File.Exists(Path.Combine(both.WorkingDirectory,"mods","BogdyMenu.asi")),"no bundled mod collision");
@@ -73,8 +82,32 @@ internal static class SelfCheck {
                 lines.Add(extra+" passed CLI setup, offline extraction, locale, picture settings and isolated folders.");
             }
             VerifyVodka(output, game, data);
-            lines.Add("Vodka fast default, balanced and full warmup across both trainer selections verified.");
-            lines.Add("Vodka v" + LarpRuntime.VodkaVersion + " passed Chinese F10 build, 182 shader files, binding recovery, 1440p, DLSS/XeSS/FSR options, and isolated Kerosene deployment.");
+            lines.Add("Vodka fast default, balanced and full warmup across three trainer selections verified.");
+            lines.Add("Vodka v" + LarpRuntime.VodkaVersion + " passed Chinese F10 build, 183 shader files, binding recovery, 1440p, DLSS/XeSS/FSR options, and isolated Kerosene deployment.");
+            foreach(var runtime in LarpRuntime.Choices) {
+                var opts=new LarpLaunchOptions{Mods=LarpMods.Menyoo};
+                var run=runtime.Prepare(output,game,opts);
+                var folder=run.WorkingDirectory;
+                var stuff=Path.Combine(folder,"mods","menyooStuff");
+                var menuIni=Path.Combine(stuff,"menyooConfig.ini");
+                var core=Path.Combine(folder,"mods","MenyooDX12.dll");
+                var zh=File.ReadAllText(Path.Combine(stuff,"languages","zh-CN.json"));
+                Assert(zh.Contains("创建剧情合作") && zh.Contains("创建自由漫游") && zh.Contains("输入代码加入"),"menu labels");
+                Assert(File.ReadAllText(menuIni).Contains("language = zh-CN") && File.ReadAllText(menuIni).Contains("open_key = 45"),"menu config");
+                Assert(run.EnvironmentVariables[runtime.Prefix+"NO_MODS"]==null && run.EnvironmentVariables[runtime.Prefix+"DATA_DIR"]==runtime.Data(output)
+                    && run.EnvironmentVariables[runtime.Prefix+"CACHE_DIR"]==runtime.Cache(output),"menu shared save/cache");
+                Assert(File.Exists(core) && !File.Exists(Path.Combine(folder,"mods","Kerosene.asi")) &&
+                    !File.Exists(Path.Combine(folder,"mods","BogdyMenu.asi")) && folder!=runtime.RuntimeFolder(output)
+                    && folder!=runtime.RuntimeFolder(output,LarpMods.Kerosene),"menu isolation");
+                File.AppendAllText(menuIni,"\r\n; keep");
+                runtime.Prepare(output,game,opts);
+                Assert(File.ReadAllText(menuIni).EndsWith("; keep"),"preferences");
+                File.WriteAllText(core,"test fixture");
+                bool rejected=false;
+                try {runtime.Prepare(output,game,opts);}catch(InvalidDataException){rejected=true;}
+                Assert(rejected,"damaged component rejected");
+                lines.Add(runtime+" Menyoo 4.3.1 deployment, Chinese co-op labels, Insert and isolation verified.");
+            }
             VerifySession(output);
             lines.Add("Actual picture, pipeline progress, and device-removal diagnostics verified.");
             VerifySaveRecovery(output);
@@ -110,7 +143,7 @@ internal static class SelfCheck {
         Assert(existingProfiles.Add(data) && Directory.Exists(data) && Directory.Exists(cache), "Vodka isolated data and cache");
         Assert(start.EnvironmentVariables["LARP_NO_MODS"] == "1" && !Directory.Exists(Path.Combine(start.WorkingDirectory, "mods")),
             "Vodka stock startup");
-        Assert(System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(start.FileName)).Contains("VODKA-BUILD-ID:v0.7.6-kim-f10-zh;"),
+        Assert(System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(start.FileName)).Contains("VODKA-BUILD-ID:v0.7.7-kim-f10-zh;"),
             "Vodka runs the expected localized build");
         string shaderFolder = Path.Combine(start.WorkingDirectory, "shader-replace");
         using (var embedded = Assembly.GetExecutingAssembly().GetManifestResourceStream("vodka-win64.zip"))
@@ -121,7 +154,7 @@ internal static class SelfCheck {
                 Assert(sha.ComputeHash(bundledBinary).SequenceEqual(sha.ComputeHash(installedBinary)), "Vodka localized executable extracts intact");
             var shaders = zip.Entries.Where(entry => entry.Name.Length > 0 &&
                 entry.FullName.StartsWith("shader-replace/", StringComparison.Ordinal)).ToArray();
-            Assert(shaders.Length == 182, "Vodka 0.7.6 includes all replacement shaders and direct binding files");
+            Assert(shaders.Length == 183, "Vodka 0.7.7 includes all replacement shaders and direct binding files");
             foreach (var entry in shaders) {
                 string file = Path.Combine(shaderFolder, entry.FullName.Substring("shader-replace/".Length));
                 using (var source = entry.Open())

@@ -16,12 +16,12 @@ internal sealed class LarpRuntime {
     static extern int GetWindowStyle(IntPtr window, int index);
     const int StyleIndex = -16;
     const int Caption = 0x00C00000;
-    internal const string VodkaVersion = "0.7.6";
-    internal const string PreviousVodkaVersion = "0.7.5";
-    internal const string ModVersion = "0.12.1-alpha";
+    internal const string VodkaVersion = "0.7.7";
+    internal const string PreviousVodkaVersion = "0.7.6";
+    internal const string ModVersion = "0.13.0-alpha";
     internal static readonly LarpRuntime Vodka = new LarpRuntime("NVIDIA / AMD（实验性）", "vodka");
-    internal static readonly LarpRuntime Bogdy = new LarpRuntime("VIctory-Bogdy 2.4.0 · AMD","bogdy");
-    internal static readonly LarpRuntime Rdna = new LarpRuntime("Vodka-RDNA 1.4.1-pre.4 · 预发布","vodka-rdna");
+    internal static readonly LarpRuntime Bogdy = new LarpRuntime("VIctory-Bogdy 2.5.0 · AMD","bogdy");
+    internal static readonly LarpRuntime Rdna = new LarpRuntime("Vodka-RDNA 1.4.2-pre.1 · 预发布","vodka-rdna");
     internal static readonly LarpRuntime[] Choices = { Bogdy, Vodka, Rdna };
     internal bool SupportsMods { get { return true; } }
     internal bool SupportsPicture { get { return true; } }
@@ -29,15 +29,15 @@ internal sealed class LarpRuntime {
     internal string ProjectUrl {
         get {
             if(IsVodka)return VodkaUrl;
-            return this==Bogdy ? "https://git.gtahub.st/ByBogdy/victory-bogdy" :
-                "https://github.com/VGLALALA/vodka-rdna/releases/tag/v1.4.1-pre.4";
+            return this==Bogdy ? "https://git.victorybogdy.com/victory-bogdy/victory-bogdy/releases/tag/v2.5.0" :
+                "https://github.com/VGLALALA/vodka-rdna/releases/tag/v1.4.2-pre.1";
         }
     }
-    string CoreVersion { get { return this==Bogdy ? "2.4.0":"1.4.1-pre.4"; } }
+    string CoreVersion { get { return this==Bogdy ? "2.5.0":"1.4.2-pre.1"; } }
     string ProjectFolder { get { return this==Bogdy ? "VIctory-Bogdy":"Vodka-RDNA"; } }
     internal string CoreHash { get { return this==Bogdy ?
-        "66268D7DFC09E19093F3BEFA908AAD7B6CF305D33FCAF890A3E593BB47E63348" :
-        "6FC47B512F60FAB7B9DA4076A2A12C7D55AA5C7515916F24BC03701FDBFDCAD9"; } }
+        "C65F9BD6954E8EB4E6E6829306CE56F2AEF4939E7F18E5D30E713796220A34AA" :
+        "39ADF040EAE0671EE920671571EE80682B8C91A4A1F721ECEACB3ACB8F2CE8B0"; } }
 
     bool CorrectCore(string path) {
         if(!File.Exists(path)) return false;
@@ -58,7 +58,7 @@ internal sealed class LarpRuntime {
                 if(!file.Exists || file.Length!=item.Length) return false;
             }
         }
-        return bogdy ? count==180 && amdCount==177 : count==182 && HasVodkaBindings(Path.Combine(folder,"shader-replace"));
+        return bogdy ? count==180 && amdCount==178 : count==183 && HasVodkaBindings(Path.Combine(folder,"shader-replace"));
     }
 
     void PrepareBranchFiles(string folder,string exe,bool native) {
@@ -123,7 +123,13 @@ internal sealed class LarpRuntime {
         string folder=RuntimeFolder(root,selection.Mods);
         string exe=Path.Combine(folder,bogdy?"victory-amd.exe":"vodka.exe");
         PrepareBranchFiles(folder,exe,selection.Mods==LarpMods.BogdyMenu);
-        if(selection.Kerosene)InstallKerosene(folder,RuntimeFolder(root,LarpMods.Kerosene),true);
+        var prior = Path.Combine(root,ProjectFolder,"runtime",bogdy?"2.4.0":"1.4.1-pre.4");
+        if(selection.Mods!=LarpMods.Off)
+            prior=Path.Combine(prior,"variants",selection.Mods==LarpMods.Menyoo?"menyoo431":selection.Mods.ToString());
+        SeedVodkaPreference(prior,folder,"bindings.ini");
+        SeedVodkaPreference(prior,folder,"settings.ini");
+        if(selection.Mods==LarpMods.Menyoo) InstallMenu(folder,prior);
+        if(selection.Kerosene)InstallKerosene(folder,prior,!bogdy);
         var console=selection.Console;
         if(console==LarpConsole.Follow) {
             console=LarpConsole.SeriesX;
@@ -175,6 +181,9 @@ internal sealed class LarpRuntime {
 
     internal string RuntimeFolder(string root, LarpMods mods) {
         string canonical = RuntimeFolder(root);
+        if(mods==LarpMods.Menyoo)
+            return IsVodka ? Path.Combine(root,"Vodka","runtime","variants",VodkaVersion,"menyoo431")
+                : Path.Combine(canonical,"variants","menyoo431");
         if (IsVodka) {
             if (mods == LarpMods.Kerosene) return VodkaKeroseneFolder(root, VodkaVersion);
             if (mods == LarpMods.Off) return canonical;
@@ -235,6 +244,7 @@ internal sealed class LarpRuntime {
             ? Path.Combine(root, "Vodka", "runtime", version)
             : Path.Combine(root, "Vodka", "runtime", "variants", version, Path.GetFileName(folder));
         string previous = priorLayout(PreviousVodkaVersion);
+        if (!Directory.Exists(previous)) previous = priorLayout("0.7.5");
         if (!Directory.Exists(previous)) previous = priorLayout("0.7.4");
         if (!Directory.Exists(previous)) previous = priorLayout("0.7.3");
         if (!Directory.Exists(previous)) previous = priorLayout("0.7.2");
@@ -243,6 +253,7 @@ internal sealed class LarpRuntime {
         // Carry forward only preferences from the matching layout, never old binaries.
         SeedVodkaPreference(previous, folder, "bindings.ini");
         SeedVodkaPreference(previous, folder, "settings.ini");
+        if(selection.Mods==LarpMods.Menyoo) InstallMenu(folder,previous);
         if (selection.Kerosene) {
             string currentKero = VodkaKeroseneFolder(root, VodkaVersion);
             string prior = File.Exists(Path.Combine(currentKero, "mods", "Kerosene", "settings.ini"))
@@ -250,6 +261,8 @@ internal sealed class LarpRuntime {
             if (File.Exists(Path.Combine(previous, "mods", "Kerosene", "settings.ini")))
                 prior = previous;
             else if (!File.Exists(Path.Combine(prior, "mods", "Kerosene", "settings.ini")))
+                prior = VodkaKeroseneFolder(root, "0.7.5");
+            if (!File.Exists(Path.Combine(prior, "mods", "Kerosene", "settings.ini")))
                 prior = VodkaKeroseneFolder(root, "0.7.4");
             if (!File.Exists(Path.Combine(prior, "mods", "Kerosene", "settings.ini")))
                 prior = VodkaKeroseneFolder(root, "0.7.3");
@@ -327,11 +340,11 @@ internal sealed class LarpRuntime {
             Extract("vodka-win64.zip", "licenses/", Path.Combine(folder, "licenses"));
             Extract("vodka-runtimes.zip", "", folder);
             if (Array.Exists(required, file => !File.Exists(file))) throw new InvalidDataException("Vodka 运行组件不完整。");
-        } else if (HasVodkaBindings(shaders) && File.Exists(Path.Combine(shaders, "002e93a6cc2aa355.compute.dxil"))) {
+        } else if (CheckShaderFiles(folder,false)) {
             return;
         }
         Extract("vodka-win64.zip", "shader-replace/", shaders);
-        if (!HasVodkaBindings(shaders) || !File.Exists(Path.Combine(shaders, "002e93a6cc2aa355.compute.dxil")))
+        if (!CheckShaderFiles(folder,false))
             throw new InvalidDataException("Vodka 着色器绑定文件不完整。");
         File.WriteAllText(marker, packageLayout);
     }
@@ -366,6 +379,26 @@ internal sealed class LarpRuntime {
         return start;
     }
 
+    // Copy data files only, once per install. Do not carry over native plugins or scripts.
+    static void CopyUserFiles(string source,string dst,int depth) {
+        if(depth>5 || !Directory.Exists(source) || String.Equals(source,dst,StringComparison.OrdinalIgnoreCase)) return;
+        if((File.GetAttributes(source)&FileAttributes.ReparsePoint)!=0 ||
+            (Directory.Exists(dst) && (File.GetAttributes(dst)&FileAttributes.ReparsePoint)!=0))return;
+        foreach(string file in Directory.EnumerateFiles(source)) {
+            if((File.GetAttributes(file)&FileAttributes.ReparsePoint)!=0 ||
+                !Regex.IsMatch(file,@"\.(ini|json|txt|xml|csv|cfg)$",RegexOptions.IgnoreCase))continue;
+            var target=Path.Combine(dst,Path.GetFileName(file));
+            if(File.Exists(target))continue;
+            Directory.CreateDirectory(dst);
+            File.Copy(file,target,false);
+        }
+        foreach(string sub in Directory.EnumerateDirectories(source)) {
+            string name=Path.GetFileName(sub);
+            if(!Regex.IsMatch(name,"^(locales|plugins|scripts|cache|logs)$",RegexOptions.IgnoreCase))
+                CopyUserFiles(sub,Path.Combine(dst,name),depth+1);
+        }
+    }
+
     static void InstallKerosene(string larp, string originalLarp, bool vodka = false) {
         string mods = Path.Combine(larp, "mods");
         string marker = Path.Combine(mods, ".kim-kerosene-" + ModVersion);
@@ -375,9 +408,11 @@ internal sealed class LarpRuntime {
             Extract("kerosene-larp.zip", "mods/", mods);
             if (vodka) Extract("kerosene-larp.zip", "bin/", larp, "xinput1_4.dll");
             Extract("kerosene-larp.zip", "licenses/", Path.Combine(larp, "Kerosene-licenses"));
+            CopyUserFiles(Path.Combine(originalLarp,"mods","Kerosene"),Path.Combine(mods,"Kerosene"),0);
             File.WriteAllText(marker, ModVersion);
         }
-        string controllerFolder = vodka ? larp : Path.Combine(larp, "bin");
+        if (vodka && !File.Exists(Path.Combine(larp,"xinput1_4.dll"))) throw new InvalidDataException("KERO 加载组件缺失，请检查防护记录。");
+        string controllerFolder = larp;
         if (!File.Exists(Path.Combine(controllerFolder, "SDL3.dll")))
             Extract("kerosene-larp.zip", "sdl3/", controllerFolder, "SDL3.dll");
         string settings = Path.Combine(mods, "Kerosene", "settings.ini");
@@ -385,6 +420,38 @@ internal sealed class LarpRuntime {
             string prior = Path.Combine(originalLarp, "mods", "Kerosene", "settings.ini");
             if (File.Exists(prior)) File.Copy(prior, settings);
             else File.WriteAllText(settings, "language=zh-CN\r\n", new UTF8Encoding(false));
+        }
+    }
+
+    static bool MenuMatches(string file) {
+        if(!File.Exists(file))return false;
+        using(var sha=SHA256.Create())
+        using(var stream=File.OpenRead(file))
+            return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-","")=="01F2DDBAA677C048B7412E42AB86BE23CDDE111D6D088C0B5A028FF8E86C0676";
+    }
+    static void InstallMenu(string folder,string prior) {
+        string core=Path.Combine(folder,"mods","MenyooDX12.dll");
+        string stuff=Path.Combine(folder,"mods","menyooStuff");
+        string sample=Path.Combine(stuff,"menyooConfig.example.ini");
+        string config=Path.Combine(stuff,"menyooConfig.ini");
+        string locale=Path.Combine(stuff,"languages","zh-CN.json");
+        string marker=Path.Combine(folder,".kim-menu-431");
+        if(File.Exists(core) && !MenuMatches(core))
+            throw new InvalidDataException("Menyoo 组件校验失败，请先关闭修改器并检查防护记录。");
+        if(!File.Exists(core) && File.Exists(marker))
+            throw new InvalidDataException("Menyoo 组件缺失，请先关闭修改器并检查防护记录。");
+        if(!File.Exists(marker) || !File.Exists(locale) || !File.Exists(sample)) {
+            Extract("menyoo431.zip","",folder);
+            if(!MenuMatches(core) || !File.Exists(locale) || !File.Exists(sample))
+                throw new InvalidDataException("Menyoo 4.3.1 文件不完整。");
+            File.WriteAllText(marker,"4.3.1");
+        }
+        SeedVodkaPreference(prior,folder,Path.Combine("mods","menyooStuff","menyooConfig.ini"));
+        if(!File.Exists(config)) {
+            string original=File.ReadAllText(sample);
+            string cfg=Regex.Replace(original,@"(?im)^([ \t]*open_key[ \t]*=[ \t]*)118\b",m=>m.Groups[1].Value+"45");
+            if(cfg==original)throw new InvalidDataException("Menyoo 未找到默认快捷键。");
+            File.WriteAllText(config,cfg+"\r\n[ui]\r\nlanguage = zh-CN\r\n",new UTF8Encoding(false));
         }
     }
 

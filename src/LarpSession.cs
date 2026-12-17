@@ -6,10 +6,10 @@ using System.Text.RegularExpressions;
 internal enum LarpConsole { Follow, SeriesX, SeriesS }
 internal enum LarpWindow { Follow, Borderless, Windowed }
 internal enum VodkaWarmup { Fast, Balanced, Full }
-internal enum LarpMods { Off, Kerosene, BogdyMenu }
+internal enum LarpMods { Off, Kerosene, Menyoo, BogdyMenu }
 
 internal sealed class LarpLaunchOptions {
-    internal static readonly LarpMods[] StandardMods = { LarpMods.Off,LarpMods.Kerosene };
+    internal static readonly LarpMods[] StandardMods = { LarpMods.Off,LarpMods.Kerosene,LarpMods.Menyoo };
     internal LarpConsole Console;
     internal LarpWindow Window;
     // 0 follows the in-game setting. -1 uses the engine's options.ini.
@@ -30,7 +30,8 @@ internal sealed class LarpLaunchOptions {
 
     internal static string ModLabel(LarpMods mods) {
         switch (mods) {
-            case LarpMods.Kerosene: return "KERO 0.12.1 中文 · F4";
+            case LarpMods.Menyoo: return "Menyoo 4.3.1 中文 · Insert";
+            case LarpMods.Kerosene: return "KERO 0.13.0 中文 · F4";
             case LarpMods.BogdyMenu: return "Bogdy Menu · F4";
             default: return "修改器关闭";
         }

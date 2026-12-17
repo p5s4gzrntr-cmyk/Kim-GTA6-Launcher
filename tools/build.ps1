@@ -1,4 +1,5 @@
 ﻿param(
+    [Parameter(Mandatory=$true)][string]$MenyooPackage,
     [Parameter(Mandatory=$true)][string]$NewPackages,
     [Parameter(Mandatory=$true)][string]$Output,
     [Parameter(Mandatory=$true)][string]$KerosenePackage,
@@ -10,9 +11,31 @@
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+if((Get-FileHash -LiteralPath $MenyooPackage).Hash -ne 'B10C54A61245D25622AAB6DDCA90E62F3E88004E08F414527B92A77DFB0A797E'){ throw 'Unexpected Menyoo archive' }
+function New-MenuResources([string]$file,[string]$zipPath) {
+    $source=[IO.Compression.ZipFile]::OpenRead($file)
+    $prefix='Menyoo-DX12-v4.3.1-Windows-x64/'
+    try {
+        $outZip=[IO.Compression.ZipFile]::Open($zipPath,[IO.Compression.ZipArchiveMode]::Create)
+        try {
+            foreach($e in $source.Entries) {
+                if(!$e.Name -or !$e.FullName.StartsWith($prefix,[StringComparison]::Ordinal)){continue}
+                $name=$e.FullName.Substring($prefix.Length)
+                if($name -eq 'bins/both/MenyooDX12.dll'){$name='mods/MenyooDX12.dll'}
+                elseif($name -eq 'LICENSE'){$name='Menyoo-LICENSE.txt'}
+                elseif($name -match '^menyooStuff/[^:]+[.](json|txt|ini|png)$'){$name="mods/$name"}
+                else {continue}
+                if($name -match '(^|/)\.\.(/|$)|\\|:'){throw 'Invalid entry'}
+                $entry=$outZip.CreateEntry($name,[IO.Compression.CompressionLevel]::Optimal)
+                $stream=$e.Open()
+                try {$to=$entry.Open();try {$stream.CopyTo($to)} finally {$to.Dispose()}} finally {$stream.Dispose()}
+            }
+        } finally {$outZip.Dispose()}
+    } finally {$source.Dispose()}
+}
 $resources = [ordered]@{
-    'bogdy.zip' = @('01-VIctory-Bogdy-v2.4.0-Win64.zip','B02963F4B084E674087864AC97F774028CC7DBE97BBFFAA8EA0151EA9048B840')
-    'rdna.zip' = @('03-Vodka-RDNA-v1.4.1-pre.4-Win64.zip','320B0E90F8D9C355839B0B4217C5848241608AA85E34D397B5ECE59EAAB7CDBC')
+    'bogdy.zip' = @('bogdy.zip','1e9e7215a0d37959cd84415e6ef56d261ca849b9901ab50b2125608f24627c70')
+    'rdna.zip' = @('vodka-rdna-win64.zip','7a26a97c64766519752344255ce749b6644f89898186bc57dce21d4b1787683f')
 }
 $embedded = foreach ($resource in $resources.GetEnumerator()) {
     $base = $NewPackages
@@ -22,15 +45,15 @@ $embedded = foreach ($resource in $resources.GetEnumerator()) {
     }
     "/resource:$file,$($resource.Key)"
 }
-if ((Get-FileHash -LiteralPath $KerosenePackage -Algorithm SHA256).Hash -ne 'c37936f81447fedcf4291df5c6453ef8808c725db894169f2a0861d62d47b806') {
+if ((Get-FileHash -LiteralPath $KerosenePackage -Algorithm SHA256).Hash -ne '33a200f8edf30075c761b999ea4f0fbc10a15a06d10a95efa26d8c95dc9ac4a5') {
     throw 'Kerosene official Larp/Vodka ZIP SHA-256 mismatch'
 }
-if ((Get-FileHash -LiteralPath $VodkaPackage -Algorithm SHA256).Hash -ne '7424562edf1573cb1d5254295c37c36cba9babbf3b1a753a00c5515a9a706b72') {
+if ((Get-FileHash -LiteralPath $VodkaPackage -Algorithm SHA256).Hash -ne '33adef9bf127396137a40876e6ff0eae59da65ca95745c61224234db10961971') {
     throw 'Vodka official ZIP SHA-256 mismatch'
 }
 $localizedVodka = [IO.File]::ReadAllBytes($VodkaChineseExecutable)
-if (![Text.Encoding]::ASCII.GetString($localizedVodka).Contains('VODKA-BUILD-ID:v0.7.6-kim-f10-zh;')) {
-    throw 'Vodka executable does not have the expected v0.7.6 F10 localization build ID'
+if (![Text.Encoding]::ASCII.GetString($localizedVodka).Contains('VODKA-BUILD-ID:v0.7.7-kim-f10-zh;')) {
+    throw 'Vodka executable does not have the expected v0.7.7 F10 localization build ID'
 }
 $localizedVodka = $null
 
@@ -96,6 +119,7 @@ $compilerArgs = @(
 )
 $vodkaStaging = Join-Path ([IO.Path]::GetTempPath()) ('kim-vodka-runtimes-' + [Guid]::NewGuid().ToString('N') + '.zip')
 $vodkaChineseStaging = Join-Path ([IO.Path]::GetTempPath()) ('kim-vodka-zh-' + [Guid]::NewGuid().ToString('N') + '.zip')
+$menuStaging = Join-Path ([IO.Path]::GetTempPath()) ('kim-menu-'+[guid]::NewGuid().ToString('N')+'.zip')
 $nrStaging = Join-Path ([IO.Path]::GetTempPath()) ('kim-neural-' + [Guid]::NewGuid().ToString('N') + '.zip')
 try {
     if ((Get-FileHash -LiteralPath $NeuralModel -Algorithm SHA256).Hash -ne '2BC19BC09A7B89DD44F73E2AC0108FCC586E2154BDD0830F242F4F040E28789F') { throw 'Unexpected NVIDIA model' }
@@ -109,11 +133,13 @@ try {
     } finally { $archive.Dispose() }
     New-VodkaRuntimeBundle $VodkaRuntimes $vodkaStaging
     New-VodkaChineseBundle $VodkaPackage $VodkaChineseExecutable $vodkaChineseStaging
-    $mods = @("/resource:$KerosenePackage,kerosene-larp.zip")
+    New-MenuResources $MenyooPackage $menuStaging
+    $mods = @("/resource:$menuStaging,menyoo431.zip","/resource:$KerosenePackage,kerosene-larp.zip")
     $vodka = @("/resource:$vodkaChineseStaging,vodka-win64.zip","/resource:$vodkaStaging,vodka-runtimes.zip")
     & $compiler "/resource:$nrStaging,neural-model.zip" @compilerArgs @embedded @mods @vodka @files
     if ($LASTEXITCODE -ne 0) { throw 'Kim compilation failed' }
 } finally {
+    if(Test-Path -LiteralPath $menuStaging){Remove-Item -LiteralPath $menuStaging}
     if (Test-Path -LiteralPath $nrStaging) { Remove-Item -LiteralPath $nrStaging }
     if (Test-Path -LiteralPath $vodkaStaging) { Remove-Item -LiteralPath $vodkaStaging }
     if (Test-Path -LiteralPath $vodkaChineseStaging) { Remove-Item -LiteralPath $vodkaChineseStaging }
